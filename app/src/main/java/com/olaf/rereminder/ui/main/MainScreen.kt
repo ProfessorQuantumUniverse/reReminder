@@ -978,7 +978,7 @@ private fun ProgressBadge(row: ReminderRow, accent: Color, active: Boolean, comp
             ) { state ->
                 Icon(
                     imageVector = when (state) {
-                        BadgeIcon.RUNNING -> Icons.Rounded.NotificationsActive
+                        BadgeIcon.RUNNING -> if (row.reminder.alertStyle == AlertStyle.ALARM) Icons.Rounded.Alarm else Icons.Rounded.NotificationsActive
                         BadgeIcon.PENDING -> Icons.Rounded.EventAvailable
                         BadgeIcon.OFF -> Icons.Rounded.NotificationsOff
                     },
