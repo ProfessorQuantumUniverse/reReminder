@@ -129,7 +129,7 @@ object NotificationHelper {
         onlyAlertOnce: Boolean = false,
     ): Notification {
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notification_bell)
             .setContentTitle(reminder.displayName(context))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -157,7 +157,7 @@ object NotificationHelper {
     fun showMissedNotification(context: Context, reminder: Reminder, eventAt: Long) {
         if (!canPost(context, CHANNEL_MISSED)) return
         val notification = NotificationCompat.Builder(context, CHANNEL_MISSED)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notification_bell)
             .setContentTitle(context.getString(R.string.notification_missed_title, reminder.displayName(context)))
             .setContentText(context.getString(R.string.notification_missed_text, TimeLabels.moment(context, eventAt)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

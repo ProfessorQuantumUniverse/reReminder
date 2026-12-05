@@ -237,7 +237,7 @@ class AlarmService : Service() {
 
     private fun buildNotification(alarm: RingingAlarm) =
         NotificationCompat.Builder(this, NotificationHelper.CHANNEL_ALARMS)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(alarm.title)
             .setContentText(alarm.message.ifBlank { getString(R.string.alarm_ringing) })
             .setCategory(NotificationCompat.CATEGORY_ALARM)
