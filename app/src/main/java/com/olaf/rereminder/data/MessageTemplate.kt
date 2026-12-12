@@ -36,6 +36,8 @@ object MessageTemplate {
      *
      * `{next}` is the next *event* still ahead: for an early alert, the event it announces; for
      * the event's own alert, the one after it. It carries the day whenever that isn't today.
+     *
+     * A blank [template] renders as an empty string, so the alert shows only the reminder's name.
      */
     fun render(
         context: Context,
@@ -44,7 +46,7 @@ object MessageTemplate {
         nowMillis: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
     ): String {
-        if (template.isBlank()) return context.getString(R.string.reminder_notification_text)
+        if (template.isBlank()) return ""
         if (!template.contains('{')) return template
 
         val locale = Locale.getDefault()

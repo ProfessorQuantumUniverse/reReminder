@@ -97,7 +97,6 @@
     <string name="action_back">Back</string>
 
     <!-- Notification content -->
-    <string name="reminder_notification_text">Your message</string>
     <string name="notification_channel_name">Reminders</string>
     <string name="notification_channel_description">Reminder notifications. reReminder plays each reminder\'s own sound, so this channel stays silent.</string>
 
