@@ -36,17 +36,80 @@ data class Alert(
  * Calendar reminders are walked date by date in local time, and every date fires at each of the
  * repeat's times of day — the start moment's own time of day when it names none. The start moment
  * stays the floor: a time of day that falls before it on the first date is simply not an event.
+ *
+ * An end only cuts the grid off: the events before it are the same as without one.
  */
 
-/** The first event strictly after [fromMillis], or null when the schedule can never match. */
+/**
+ * The first event strictly after [fromMillis], or null when the schedule can never match or has
+ * no event left before its end.
+ */
 fun Reminder.nextEventAfter(fromMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
     if (!isSchedulable) return null
-    return if (repeat.isCalendar) {
+    if (hasEnd && fromMillis >= lastCountedMillis) return null
+    val event = if (repeat.isCalendar) {
         nextCalendarEventAfter(fromMillis, zone)
     } else {
         nextIntervalEventAfter(fromMillis, zone)
     }
+    return event?.takeIf { !hasEnd || it <= lastCountedMillis }
 }
+
+/**
+ * The last moment an event still counts at: anywhere in the minute of the end. An event at the
+ * end time goes off, even when its grid runs a few seconds off the minute — an interval switched
+ * on at 14:00:37 goes off at 17:30:37, and an end at 17:30 is meant to include it.
+ */
+private val Reminder.lastCountedMillis: Long
+    get() = endAtMillis - Math.floorMod(endAtMillis, MINUTE) + MINUTE - 1
+
+/**
+ * What a reminder with an end has left: [count] events, the last of them at [lastAt]. Past
+ * [MAX_COUNTED_EVENTS] counting stops, and [count] is one more than that with no [lastAt].
+ */
+data class EventsLeft(val count: Int, val lastAt: Long?) {
+    /** Too many to count: the editor says "more than 999", the list leaves the count out. */
+    val isMany: Boolean get() = count > MAX_COUNTED_EVENTS
+}
+
+/** Beyond this many events a count says "more than", which is all anybody needs to know then. */
+const val MAX_COUNTED_EVENTS = 999
+
+/**
+ * The events still ahead after [fromMillis] until the reminder's end. Null when it never ends, or
+ * can never fire at all.
+ */
+fun Reminder.eventsLeftAfter(fromMillis: Long, zone: ZoneId = ZoneId.systemDefault()): EventsLeft? {
+    if (!hasEnd || !isSchedulable) return null
+    var count = 0
+    var last: Long? = null
+    var event = nextEventAfter(fromMillis, zone)
+    while (event != null) {
+        count++
+        if (count > MAX_COUNTED_EVENTS) return EventsLeft(count, lastAt = null)
+        last = event
+        event = nextEventAfter(event, zone)
+    }
+    return EventsLeft(count, last)
+}
+
+/** True when [eventAt] is the reminder's last event before its end. */
+fun Reminder.isLastEvent(eventAt: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+    hasEnd && isSchedulable && nextEventAfter(eventAt, zone) == null
+
+/**
+ * True when the reminder has an end and nothing left to go off for before it. An ended reminder
+ * is switched off and can't be switched on again until its end moves.
+ */
+fun Reminder.hasEnded(nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+    isLastEvent(nowMillis, zone)
+
+/**
+ * Whether switching the reminder on at [nowMillis] leaves it anything to go off for before its
+ * end. Switching on starts the countdown afresh, so that is the grid this counts on.
+ */
+fun Reminder.canSwitchOn(nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+    !copy(anchorMillis = nowMillis).hasEnded(nowMillis, zone)
 
 /**
  * The first alert strictly after [fromMillis]: an event itself, or an early alert ahead of one.
@@ -123,9 +186,10 @@ private fun Reminder.nextIntervalEventAfter(fromMillis: Long, zone: ZoneId): Lon
     if (activeWindows.isEmpty()) return first
 
     // The first tick from [first] on that lands inside an active stretch. A grid whose interval
-    // keeps slipping past short windows can take a while to hit one, so look well ahead.
+    // keeps slipping past short windows can take a while to hit one, so look well ahead — but not
+    // past the end, where nothing counts any more.
     var pivot = first
-    val horizon = first + WINDOW_SEARCH_DAYS * DAY
+    val horizon = (first + WINDOW_SEARCH_DAYS * DAY).let { if (hasEnd) minOf(it, lastCountedMillis + 1) else it }
     while (pivot < horizon) {
         for (span in activeSpans(pivot, zone)) {
             if (span.close <= first) continue

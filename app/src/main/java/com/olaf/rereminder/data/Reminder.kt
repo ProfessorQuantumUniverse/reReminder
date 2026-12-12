@@ -206,6 +206,9 @@ data class SoundChoice(
  * start moment and to [anchorMillis] (the moment it was switched on) otherwise. Counting from the
  * anchor rather than from whenever the last alarm happened to arrive is what keeps a reminder
  * from drifting later and later.
+ *
+ * With an end ([endAtMillis]) the grid stops there. Once its last event has gone off, the
+ * reminder switches itself off and stays in the list until the end is moved.
  */
 @Serializable
 data class Reminder(
@@ -234,10 +237,19 @@ data class Reminder(
     val nextEventAt: Long = 0L,
     /** A snoozed alarm rings again at this moment; 0 when nothing is snoozed. */
     val snoozeUntil: Long = 0L,
+    /**
+     * Epoch millis of the last moment the reminder may go off at, 0 when it never ends. An event
+     * at that time — anywhere in its minute — still happens.
+     */
+    val endAtMillis: Long = 0L,
 ) {
     /** True when the user pinned an explicit first-event date and time. */
     val hasStartMoment: Boolean
         get() = startAtMillis > 0L
+
+    /** True when the reminder stops after a date (and time) the user picked. */
+    val hasEnd: Boolean
+        get() = endAtMillis > 0L
 
     /**
      * When a reminder that has not begun yet will first fire: the first event the schedule

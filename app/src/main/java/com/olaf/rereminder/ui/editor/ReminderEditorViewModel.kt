@@ -3,17 +3,27 @@ package com.olaf.rereminder.ui.editor
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.olaf.rereminder.data.EventsLeft
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.ReminderRepository
 import com.olaf.rereminder.data.Repeat
 import com.olaf.rereminder.data.RepeatUnit
+import com.olaf.rereminder.data.canSwitchOn
+import com.olaf.rereminder.data.eventsLeftAfter
 import com.olaf.rereminder.service.ReminderScheduler
 import com.olaf.rereminder.ui.navigation.Routes
 import com.olaf.rereminder.ui.theme.ReminderAccents
 import com.olaf.rereminder.utils.NotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 /**
  * Holds the reminder being edited.
@@ -37,6 +47,12 @@ class ReminderEditorViewModel(
 
     val isNew: Boolean = existing == null
 
+    /** Opened because the user tried to switch on a reminder that has ended: its end comes into view. */
+    val focusEnd: Boolean = savedStateHandle.get<Boolean>(Routes.ARG_FOCUS_END) ?: false
+
+    /** The stored reminder has ended: it stays off until saved with a later end, which switches it back on. */
+    val wasEnded: Boolean = existing?.let { !it.enabled && !it.canSwitchOn(System.currentTimeMillis()) } ?: false
+
     private val _draft = MutableStateFlow(
         existing ?: Reminder(
             id = NEW_ID,
@@ -47,9 +63,34 @@ class ReminderEditorViewModel(
     )
     val draft: StateFlow<Reminder> = _draft.asStateFlow()
 
+    /**
+     * What the draft has left before its end, as it will run once saved; null without an end.
+     * Counted off the main thread, and only again when the timing changes, not on every keystroke.
+     */
+    val eventsLeft: StateFlow<EventsLeft?> = _draft
+        .distinctUntilChangedBy { listOf(it.repeat, it.windows, it.startAtMillis, it.endAtMillis) }
+        .map { draft ->
+            val now = System.currentTimeMillis()
+            val stored = existing
+            // A running reminder whose timing is untouched keeps its grid. Anything else starts
+            // counting when it is saved or switched on, which is now as far as the count goes.
+            val keepsGrid = stored != null && stored.enabled && !timingChanged(stored, draft)
+            (if (keepsGrid) draft else draft.copy(anchorMillis = now)).eventsLeftAfter(now)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
     fun update(transform: (Reminder) -> Reminder) {
         _draft.value = transform(_draft.value)
     }
+
+    /**
+     * Whether Save is offered. A new reminder whose end leaves it nothing to go off for is not:
+     * it would only be created ended. An existing one can always be saved, so an ended reminder
+     * can still be renamed.
+     */
+    fun canSave(draft: Reminder, left: EventsLeft?): Boolean =
+        draft.isSchedulable && !(isNew && left?.count == 0)
 
     /**
      * Set once the draft has been saved or deleted. The editor keeps taking taps while it animates
@@ -57,26 +98,32 @@ class ReminderEditorViewModel(
      */
     private var finished = false
 
-    fun save() {
+    /** Saves the draft. False when it was not saved, and the editor stays open. */
+    fun save(): Boolean {
         // The editor carries times of day through an interval while the user tries units out;
         // an interval saved with them would only look different from one without.
         val draft = _draft.value.withoutStrayTimes()
             .let { it.copy(earlyAlerts = it.earlyAlerts.filter { offset -> offset < it.repeat.shortestGapMinutes }) }
-        if (finished || !draft.isSchedulable) return
+        val now = System.currentTimeMillis()
+        if (finished || !draft.isSchedulable) return false
+        // The count behind canSave is worked out off the main thread; a tap can beat it.
+        if (isNew && !draft.canSwitchOn(now)) return false
         finished = true
 
         if (isNew) {
             val created = repository.add(draft.copy(anchorMillis = 0L, nextTriggerAt = 0L, nextEventAt = 0L))
             scheduler.restart(created.id)
-            return
+            return true
         }
 
         val before = existing!!
+        // An ended reminder was only off because it ended: given a later end, it goes back on.
+        val switchOn = wasEnded && draft.canSwitchOn(now)
         // Only what the editor shows comes from the draft; the scheduler's bookkeeping and the
         // list position stay as stored, in case they moved while the editor was open.
         repository.update(draft.id) { stored ->
             draft.copy(
-                enabled = stored.enabled,
+                enabled = stored.enabled || switchOn,
                 sortIndex = stored.sortIndex,
                 anchorMillis = stored.anchorMillis,
                 nextTriggerAt = stored.nextTriggerAt,
@@ -84,11 +131,10 @@ class ReminderEditorViewModel(
                 snoozeUntil = stored.snoozeUntil,
             )
         }
-        val timingChanged = before.repeat != draft.repeat ||
-            before.windows != draft.windows ||
-            before.startAtMillis != draft.startAtMillis
-        // A new rhythm starts counting now; renaming a reminder must not reset its countdown.
-        if (timingChanged) scheduler.restart(draft.id) else scheduler.sync()
+        // A new rhythm starts counting now, as does a reminder switched on; renaming a reminder
+        // or moving its end must not reset its countdown.
+        if (switchOn || timingChanged(before, draft)) scheduler.restart(draft.id) else scheduler.sync()
+        return true
     }
 
     fun delete() {
@@ -101,8 +147,14 @@ class ReminderEditorViewModel(
         NotificationHelper.cancelReminderNotification(getApplication(), id)
     }
 
+    private fun timingChanged(before: Reminder, after: Reminder): Boolean =
+        before.repeat != after.repeat ||
+            before.windows != after.windows ||
+            before.startAtMillis != after.startAtMillis
+
     companion object {
         const val NEW_ID = 0
         private const val DEFAULT_INTERVAL_MINUTES = 30
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

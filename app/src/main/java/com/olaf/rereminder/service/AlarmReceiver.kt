@@ -116,11 +116,12 @@ class AlarmReceiver : BroadcastReceiver() {
         val reminder = repository.takeIf { it.ensureLoaded() }?.get(id)
         val scheduler = ReminderScheduler(context)
         scheduler.clearSnooze(id)
-        if (reminder == null || !reminder.enabled || !PreferenceHelper(context).isMasterEnabled()) {
+        val now = System.currentTimeMillis()
+        // The last alarm of a reminder that has ended since is still worth its snooze.
+        if (reminder == null || !snoozeRings(reminder, PreferenceHelper(context).isMasterEnabled(), now)) {
             done()
             return
         }
-        val now = System.currentTimeMillis()
         alert(context, reminder, eventAt = now, offset = 0, now = now, done = done, forceAlarm = true)
     }
 

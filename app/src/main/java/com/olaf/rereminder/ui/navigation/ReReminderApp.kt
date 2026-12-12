@@ -30,10 +30,13 @@ import com.olaf.rereminder.ui.theme.Motion
 object Routes {
     const val LIST = "list"
     const val SETTINGS = "settings"
-    const val EDITOR = "editor/{id}"
+    const val EDITOR = "editor/{id}?end={end}"
     const val ARG_ID = "id"
 
-    fun editor(id: Int) = "editor/$id"
+    /** Opens the editor on the reminder's end: it has ended, and the user tried to switch it on. */
+    const val ARG_FOCUS_END = "end"
+
+    fun editor(id: Int, focusEnd: Boolean = false) = if (focusEnd) "editor/$id?end=true" else "editor/$id"
 }
 
 /**
@@ -64,6 +67,9 @@ fun ReReminderApp() {
             ) {
                 MainRoute(
                     onEdit = { id -> navController.navigateFrom(Routes.LIST, Routes.editor(id)) },
+                    onEditEnd = { id ->
+                        navController.navigateFrom(Routes.LIST, Routes.editor(id, focusEnd = true))
+                    },
                     onCreate = {
                         navController.navigateFrom(Routes.LIST, Routes.editor(NEW_REMINDER_ID))
                     },
@@ -77,7 +83,11 @@ fun ReReminderApp() {
                     navArgument(Routes.ARG_ID) {
                         type = NavType.IntType
                         defaultValue = NEW_REMINDER_ID
-                    }
+                    },
+                    navArgument(Routes.ARG_FOCUS_END) {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
                 ),
                 enterTransition = { riseIn() },
                 popExitTransition = { sinkOut() },

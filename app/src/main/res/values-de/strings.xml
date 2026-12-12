@@ -368,4 +368,22 @@
         <item quantity="one">%1$d gab es schon.</item>
         <item quantity="other">%1$d gab es schon.</item>
     </plurals>
+
+    <!-- Ein Ende für eine Erinnerung -->
+    <string name="editor_end">Ende</string>
+    <string name="end_never">Nie</string>
+    <string name="end_none">Kein Ende</string>
+    <string name="end_dialog_title">Endet</string>
+    <plurals name="end_info_times">
+        <item quantity="one">Kommt noch %1$d-mal, zuletzt am %2$s um %3$s.</item>
+        <item quantity="other">Kommt noch %1$d-mal, zuletzt am %2$s um %3$s.</item>
+    </plurals>
+    <string name="end_info_once">Kommt noch einmal, am %1$s um %2$s.</string>
+    <string name="end_info_many">Kommt noch mehr als %1$d-mal.</string>
+    <string name="end_info_none">Vor diesem Ende kommt keine Erinnerung mehr.</string>
+    <string name="end_info_ended">Diese Erinnerung ist beendet. Wähle ein späteres Ende, um sie wieder einzuschalten.</string>
+    <string name="ended">Beendet</string>
+    <string name="left_count">Noch %1$d</string>
+    <string name="left_last">Letztes Mal</string>
+    <string name="notification_last_title">%1$s (letztes Mal)</string>
 </resources>

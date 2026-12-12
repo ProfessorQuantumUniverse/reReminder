@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -69,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +93,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.olaf.rereminder.R
 import com.olaf.rereminder.data.AlertStyle
+import com.olaf.rereminder.data.EventsLeft
+import com.olaf.rereminder.data.MAX_COUNTED_EVENTS
 import com.olaf.rereminder.data.MessageTemplate
 import com.olaf.rereminder.data.MessageVariable
 import com.olaf.rereminder.data.Reminder
@@ -110,6 +116,8 @@ import com.olaf.rereminder.ui.components.rememberSegmentLabelStyle
 import com.olaf.rereminder.ui.components.StartMomentDialog
 import com.olaf.rereminder.ui.components.rememberCollapseProgress
 import com.olaf.rereminder.ui.format.earlyAlertsLabel
+import com.olaf.rereminder.ui.format.formatCalendarDate
+import com.olaf.rereminder.ui.format.formatClockTime
 import com.olaf.rereminder.ui.format.formatMinuteOfDay
 import com.olaf.rereminder.ui.format.formatStartDate
 import com.olaf.rereminder.ui.format.formatStartMoment
@@ -137,6 +145,7 @@ fun ReminderEditorRoute(
 ) {
     val context = LocalContext.current
     val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val eventsLeft by viewModel.eventsLeft.collectAsStateWithLifecycle()
     val pickerTitle = stringResource(R.string.ringtone_picker_title)
 
     val tonePicker = rememberLauncherForActivityResult(
@@ -171,8 +180,11 @@ fun ReminderEditorRoute(
     ReminderEditorScreen(
         draft = draft,
         isNew = viewModel.isNew,
-        canSave = draft.isSchedulable,
+        canSave = viewModel.canSave(draft, eventsLeft),
         fullScreenAllowed = fullScreenAllowed,
+        eventsLeft = eventsLeft,
+        wasEnded = viewModel.wasEnded,
+        focusEnd = viewModel.focusEnd,
         onChange = viewModel::update,
         onPickTone = { current ->
             val type = if (draft.alertStyle == AlertStyle.ALARM) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION
@@ -194,8 +206,8 @@ fun ReminderEditorRoute(
             }
         },
         onSave = {
-            viewModel.save()
-            onClose()
+            // A draft that could not be saved stays open rather than being thrown away.
+            if (viewModel.save()) onClose()
         },
         onDelete = {
             viewModel.delete()
@@ -208,7 +220,7 @@ fun ReminderEditorRoute(
 /**
  * The reminder editor.
  *
- * Three blocks: what the reminder says (name, colour, message), when it runs (repeat, start,
+ * Three blocks: what the reminder says (name, colour, message), when it runs (repeat, start, end,
  * schedule, early alerts) and how it announces itself (style, sound, vibration). Each block shows
  * one short row per setting; the detail lives in a dialog behind the row, so the power added in
  * 4.0 doesn't turn the page into a form.
@@ -225,9 +237,16 @@ fun ReminderEditorScreen(
     onSave: () -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
+    /** What the draft has left before its end; null without an end, or while it is counted. */
+    eventsLeft: EventsLeft? = null,
+    /** The stored reminder has ended and stays off until its end moves. */
+    wasEnded: Boolean = false,
+    /** Opened from the switch of an ended reminder: its end is brought into view. */
+    focusEnd: Boolean = false,
 ) {
     var showRepeatDialog by remember { mutableStateOf(false) }
     var showStartDialog by remember { mutableStateOf(false) }
+    var showEndDialog by remember { mutableStateOf(false) }
     var showEarlyDialog by remember { mutableStateOf(false) }
     var showSoundDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -325,6 +344,14 @@ fun ReminderEditorScreen(
                         MaterialTheme.colorScheme.primary
                     },
                     onClick = { showStartDialog = true },
+                )
+                SectionDivider()
+                EndRow(
+                    draft = draft,
+                    eventsLeft = eventsLeft,
+                    wasEnded = wasEnded,
+                    focusEnd = focusEnd,
+                    onClick = { showEndDialog = true },
                 )
                 // One row, whether a calendar repeat goes off once a day or at 7:00 and 19:00: the
                 // second time is offered behind the clock, so a single time costs nothing extra.
@@ -462,6 +489,25 @@ fun ReminderEditorScreen(
                     }
                 }
                 showStartDialog = false
+            },
+        )
+    }
+
+    if (showEndDialog) {
+        // Once per opening: both move with the clock.
+        val earliest = remember { draft.earliestEndDate() }
+        val initial = remember { draft.endPickerSeed() }
+        // A date and a time for every repeat, so a day with two times can end between them.
+        StartMomentDialog(
+            initialMillis = initial,
+            // An end before the start, or already behind us, can't be picked at all.
+            earliestDate = earliest,
+            title = stringResource(R.string.end_dialog_title),
+            immediateLabel = stringResource(R.string.end_none),
+            onDismiss = { showEndDialog = false },
+            onConfirm = { millis ->
+                onChange { it.withEnd(millis) }
+                showEndDialog = false
             },
         )
     }
@@ -741,6 +787,91 @@ private fun ColourDot(color: Color, selected: Boolean, index: Int, onSelect: () 
 }
 
 // --- Schedule -------------------------------------------------------------
+
+/**
+ * When the reminder stops, and underneath how many times it still goes off until then. With
+ * nothing left before its end the row turns red: that is what keeps an ended reminder off, so the
+ * way back on is right there — and in view when the user came here from its switch.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EndRow(
+    draft: Reminder,
+    eventsLeft: EventsLeft?,
+    wasEnded: Boolean,
+    focusEnd: Boolean,
+    onClick: () -> Unit,
+) {
+    val nothingLeft = eventsLeft?.count == 0
+    val highlight by animateColorAsState(
+        targetValue = if (nothingLeft) {
+            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = Motion.fade(),
+        label = "endHighlight",
+    )
+    val requester = remember { BringIntoViewRequester() }
+    if (focusEnd) {
+        LaunchedEffect(Unit) {
+            // After the first layout, so the scroll knows where the row is.
+            withFrameNanos { }
+            requester.bringIntoView()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .bringIntoViewRequester(requester)
+            .background(highlight),
+    ) {
+        SectionValueRow(
+            title = stringResource(R.string.editor_end),
+            value = if (draft.hasEnd) formatStartMoment(draft.endAtMillis) else stringResource(R.string.end_never),
+            valueColor = if (nothingLeft) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            onClick = onClick,
+        )
+        // Shown as soon as there is an end; the count follows a moment later, worked out off the
+        // main thread, and stays readable while the line folds away.
+        AnimatedVisibility(
+            visible = draft.hasEnd && draft.isSchedulable,
+            enter = fadeIn() + expandVertically(Motion.spatial()),
+            exit = fadeOut() + shrinkVertically(Motion.snappy()),
+        ) {
+            if (eventsLeft != null) {
+                Text(
+                    text = endInfo(eventsLeft, wasEnded),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (nothingLeft) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+                )
+            }
+        }
+    }
+}
+
+/** "Goes off 12 times, the last on Fri, 20 Dec at 17:00." — or why it never will. */
+@Composable
+private fun endInfo(left: EventsLeft, wasEnded: Boolean): String {
+    val last = left.lastAt
+    return when {
+        left.count == 0 -> stringResource(if (wasEnded) R.string.end_info_ended else R.string.end_info_none)
+        left.isMany || last == null -> stringResource(R.string.end_info_many, MAX_COUNTED_EVENTS)
+        left.count == 1 -> stringResource(R.string.end_info_once, formatCalendarDate(last), formatClockTime(last))
+        else -> pluralStringResource(
+            R.plurals.end_info_times,
+            left.count,
+            left.count,
+            formatCalendarDate(last),
+            formatClockTime(last),
+        )
+    }
+}
 
 /**
  * The times of day of a calendar reminder that goes off more than once a day: one row each, the
@@ -1053,6 +1184,7 @@ private fun ReminderEditorTimesPreview() {
                 name = "Pills",
                 repeat = Repeat(RepeatUnit.DAYS, 1, timesOfDay = setOf(7 * 60, 19 * 60)),
                 startAtMillis = System.currentTimeMillis(),
+                endAtMillis = System.currentTimeMillis() + 9L * 24 * 60 * 60_000L,
                 colorIndex = 3,
             ),
             isNew = false,
@@ -1064,6 +1196,7 @@ private fun ReminderEditorTimesPreview() {
             onSave = {},
             onDelete = {},
             onBack = {},
+            eventsLeft = EventsLeft(count = 20, lastAt = System.currentTimeMillis() + 9L * 24 * 60 * 60_000L),
         )
     }
 }

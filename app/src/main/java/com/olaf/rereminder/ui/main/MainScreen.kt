@@ -52,6 +52,8 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Settings
@@ -112,6 +114,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.olaf.rereminder.R
 import com.olaf.rereminder.data.AlertStyle
+import com.olaf.rereminder.data.EventsLeft
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.Repeat
 import com.olaf.rereminder.data.RepeatUnit
@@ -146,6 +149,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun MainRoute(
     onEdit: (Int) -> Unit,
+    /** Opens the editor on a reminder's end: it has ended, and the user tried to switch it on. */
+    onEditEnd: (Int) -> Unit,
     onCreate: () -> Unit,
     onSettings: () -> Unit,
     viewModel: MainViewModel = viewModel(),
@@ -171,7 +176,10 @@ fun MainRoute(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         undoGeneration = undoGeneration,
-        onToggle = viewModel::setEnabled,
+        onToggle = { id, enabled ->
+            // An ended reminder only comes back on with a later end, so that is where it goes.
+            if (!viewModel.setEnabled(id, enabled)) onEditEnd(id)
+        },
         onToggleMaster = viewModel::setMasterEnabled,
         onEdit = onEdit,
         onCreate = onCreate,
@@ -790,10 +798,10 @@ private fun ReminderCard(
                     MetaChip(
                         icon = { iconModifier ->
                             Icon(
-                                imageVector = if (row.isPending) {
-                                    Icons.Rounded.EventAvailable
-                                } else {
-                                    Icons.Rounded.Timer
+                                imageVector = when {
+                                    row.isEnded -> Icons.Rounded.EventBusy
+                                    row.isPending -> Icons.Rounded.EventAvailable
+                                    else -> Icons.Rounded.Timer
                                 },
                                 contentDescription = null,
                                 modifier = iconModifier,
@@ -802,6 +810,22 @@ private fun ReminderCard(
                         status = statusText(row, masterEnabled),
                         emphasised = active && row.isWithinSchedule && !row.isPending,
                     )
+                    // How many are left before the end, for a running reminder that has one. Past
+                    // 999 the number says nothing, and the schedule chip needs the room more.
+                    val left = row.left
+                    if (active && left != null && left.count > 0 && !left.isMany) {
+                        Spacer(Modifier.width(8.dp))
+                        MetaChip(
+                            icon = { iconModifier ->
+                                Icon(
+                                    Icons.Rounded.HourglassEmpty,
+                                    contentDescription = null,
+                                    modifier = iconModifier,
+                                )
+                            },
+                            text = leftLabel(left),
+                        )
+                    }
                 }
 
                 // Only a timer that has not begun yet — and is actually armed — needs to say when it
@@ -866,6 +890,8 @@ private fun statusText(row: ReminderRow, masterEnabled: Boolean): StatusLine {
     val context = LocalContext.current
     val reminder = row.reminder
     return when {
+        // Ended outranks paused: it is what keeps the reminder off.
+        row.isEnded -> StatusLine(stringResource(R.string.ended))
         !masterEnabled || !reminder.enabled -> StatusLine(stringResource(R.string.paused))
         row.isPending -> StatusLine(stringResource(R.string.not_started_yet))
         reminder.nextTriggerAt <= 0L -> StatusLine(
@@ -884,6 +910,11 @@ private fun statusText(row: ReminderRow, masterEnabled: Boolean): StatusLine {
         }
     }
 }
+
+/** "5 left", and "Last one" once only the final event is ahead. */
+@Composable
+private fun leftLabel(left: EventsLeft): String =
+    if (left.count == 1) stringResource(R.string.left_last) else stringResource(R.string.left_count, left.count)
 
 @Composable
 private fun ProgressBadge(row: ReminderRow, accent: Color, active: Boolean, compact: Boolean) {
@@ -1230,9 +1261,11 @@ private fun previewRows(now: Long) = listOf(
             repeat = Repeat(RepeatUnit.TIME, 50),
             colorIndex = 0,
             nextTriggerAt = now + 12 * 60_000L,
+            endAtMillis = now + 4 * 60 * 60_000L,
         ),
         remainingMillis = 12 * 60_000L,
         isWithinSchedule = true,
+        left = EventsLeft(count = 5, lastAt = now + 3 * 60 * 60_000L),
     ),
     ReminderRow(
         reminder = Reminder(
@@ -1258,6 +1291,20 @@ private fun previewRows(now: Long) = listOf(
         ),
         remainingMillis = 0L,
         isWithinSchedule = false,
+    ),
+    ReminderRow(
+        reminder = Reminder(
+            id = 4,
+            name = "Antibiotics",
+            repeat = Repeat(RepeatUnit.DAYS, 1, timesOfDay = setOf(8 * 60, 20 * 60)),
+            enabled = false,
+            colorIndex = 2,
+            startAtMillis = now - 7L * 24 * 60 * 60_000L,
+            endAtMillis = now - 60 * 60_000L,
+        ),
+        remainingMillis = 0L,
+        isWithinSchedule = false,
+        left = EventsLeft(count = 0, lastAt = null),
     ),
 )
 
