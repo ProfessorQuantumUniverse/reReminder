@@ -162,7 +162,9 @@ class AlarmReceiver : BroadcastReceiver() {
         // Speech is the one sound the app makes itself, so it honours Do Not Disturb and the
         // ringer by hand. It runs in a short foreground service: the speech engine is then
         // treated as in use and allowed to play.
-        val spoken = AlertSound.Speech("${reminder.displayName(context)}. $message")
+        val spoken = AlertSound.Speech(
+            listOf(reminder.displayName(context), message).filter { it.isNotBlank() }.joinToString(". ")
+        )
         val (gatedSound, _) = AlertPlayer.gate(context, spoken, vibrate = false)
         if (gatedSound == AlertSound.Silent) {
             done()

@@ -93,7 +93,6 @@
     <string name="action_back">Zurück</string>
 
     <!-- Notification content -->
-    <string name="reminder_notification_text">Deine Nachricht</string>
     <string name="notification_channel_name">Erinnerungen</string>
     <string name="notification_channel_description">Erinnerungsbenachrichtigungen. reReminder spielt den Ton jeder Erinnerung selbst ab, daher bleibt dieser Kanal stumm.</string>
 

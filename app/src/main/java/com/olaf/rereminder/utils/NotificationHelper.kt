@@ -131,13 +131,17 @@ object NotificationHelper {
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(reminder.displayName(context))
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openAppIntent(context, reminder.id))
             .setAutoCancel(true)
             .setOnlyAlertOnce(onlyAlertOnce)
+
+        // Without a message the notification is just the reminder's name, with no body line.
+        if (message.isNotBlank()) {
+            builder.setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        }
 
         if (offsetMinutes > 0 && eventAt > 0L) {
             // An early alert is about something still ahead, so it says what and when.
