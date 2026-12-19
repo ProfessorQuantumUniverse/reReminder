@@ -84,13 +84,8 @@ class ReminderEditorViewModel(
         _draft.value = transform(_draft.value)
     }
 
-    /**
-     * Whether Save is offered. A new reminder whose end leaves it nothing to go off for is not:
-     * it would only be created ended. An existing one can always be saved, so an ended reminder
-     * can still be renamed.
-     */
-    fun canSave(draft: Reminder, left: EventsLeft?): Boolean =
-        draft.isSchedulable && !(isNew && left?.count == 0)
+    /** Whether Save is offered. One whose end has passed is still saved, switched off, so nothing typed is lost. */
+    fun canSave(draft: Reminder): Boolean = draft.isSchedulable
 
     /**
      * Set once the draft has been saved or deleted. The editor keeps taking taps while it animates
@@ -98,22 +93,33 @@ class ReminderEditorViewModel(
      */
     private var finished = false
 
-    /** Saves the draft. False when it was not saved, and the editor stays open. */
-    fun save(): Boolean {
+    /** What [save] did. */
+    enum class SaveResult {
+        /** Nothing was saved, and the editor stays open. */
+        NOT_SAVED,
+        SAVED,
+        /** Saved, but its end leaves it nothing to go off for, so it is (or went) off. */
+        SAVED_ENDED,
+    }
+
+    /** Saves the draft. */
+    fun save(): SaveResult {
         // The editor carries times of day through an interval while the user tries units out;
         // an interval saved with them would only look different from one without.
         val draft = _draft.value.withoutStrayTimes()
             .let { it.copy(earlyAlerts = it.earlyAlerts.filter { offset -> offset < it.repeat.shortestGapMinutes }) }
         val now = System.currentTimeMillis()
-        if (finished || !draft.isSchedulable) return false
-        // The count behind canSave is worked out off the main thread; a tap can beat it.
-        if (isNew && !draft.canSwitchOn(now)) return false
+        if (finished || !draft.isSchedulable) return SaveResult.NOT_SAVED
         finished = true
 
         if (isNew) {
-            val created = repository.add(draft.copy(anchorMillis = 0L, nextTriggerAt = 0L, nextEventAt = 0L))
+            // Created already ended: kept, but off, like any reminder that has ended.
+            val ended = !draft.canSwitchOn(now)
+            val created = repository.add(
+                draft.copy(enabled = draft.enabled && !ended, anchorMillis = 0L, nextTriggerAt = 0L, nextEventAt = 0L)
+            )
             scheduler.restart(created.id)
-            return true
+            return if (ended) SaveResult.SAVED_ENDED else SaveResult.SAVED
         }
 
         val before = existing!!
@@ -134,7 +140,9 @@ class ReminderEditorViewModel(
         // A new rhythm starts counting now, as does a reminder switched on; renaming a reminder
         // or moving its end must not reset its countdown.
         if (switchOn || timingChanged(before, draft)) scheduler.restart(draft.id) else scheduler.sync()
-        return true
+        // A running reminder given an end that has passed is switched off by the scheduler.
+        val switchedOff = before.enabled && repository.get(draft.id)?.enabled == false
+        return if (switchedOff) SaveResult.SAVED_ENDED else SaveResult.SAVED
     }
 
     fun delete() {

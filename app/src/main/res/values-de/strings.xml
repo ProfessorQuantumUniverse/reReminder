@@ -386,4 +386,5 @@
     <string name="left_count">Noch %1$d</string>
     <string name="left_last">Letztes Mal</string>
     <string name="notification_last_title">%1$s (letztes Mal)</string>
+    <string name="saved_ended">Gespeichert, aber schon beendet</string>
 </resources>

@@ -389,4 +389,5 @@
     <string name="left_count">%1$d left</string>
     <string name="left_last">Last one</string>
     <string name="notification_last_title">%1$s (last time)</string>
+    <string name="saved_ended">Saved, but already ended</string>
 </resources>

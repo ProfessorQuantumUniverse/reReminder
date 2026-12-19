@@ -6,6 +6,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -180,7 +181,7 @@ fun ReminderEditorRoute(
     ReminderEditorScreen(
         draft = draft,
         isNew = viewModel.isNew,
-        canSave = viewModel.canSave(draft, eventsLeft),
+        canSave = viewModel.canSave(draft),
         fullScreenAllowed = fullScreenAllowed,
         eventsLeft = eventsLeft,
         wasEnded = viewModel.wasEnded,
@@ -207,7 +208,14 @@ fun ReminderEditorRoute(
         },
         onSave = {
             // A draft that could not be saved stays open rather than being thrown away.
-            if (viewModel.save()) onClose()
+            when (viewModel.save()) {
+                ReminderEditorViewModel.SaveResult.NOT_SAVED -> Unit
+                ReminderEditorViewModel.SaveResult.SAVED -> onClose()
+                ReminderEditorViewModel.SaveResult.SAVED_ENDED -> {
+                    Toast.makeText(context, R.string.saved_ended, Toast.LENGTH_SHORT).show()
+                    onClose()
+                }
+            }
         },
         onDelete = {
             viewModel.delete()
