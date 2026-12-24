@@ -165,5 +165,8 @@ Distributed under the GNU General Public License v3.0 License. See `LICENSE` for
 ---
 
 <div align="center">
+<a href="https://ko-fi.com/professorquantumuniverse"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="30"></a>
+<br /><br />
+
 🇪🇺 Made with passion in Europe, with ❤️ for the Android Community
 </div>
