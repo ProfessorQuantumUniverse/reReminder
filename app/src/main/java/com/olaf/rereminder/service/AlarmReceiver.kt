@@ -10,7 +10,7 @@ import com.olaf.rereminder.data.AlertStyle
 import com.olaf.rereminder.data.MessageTemplate
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.ReminderRepository
-import com.olaf.rereminder.data.displayName
+import com.olaf.rereminder.data.alertTitle
 import com.olaf.rereminder.data.producesAlertAt
 import com.olaf.rereminder.utils.AlertPlayer
 import com.olaf.rereminder.utils.AlertSound
@@ -136,9 +136,9 @@ class AlarmReceiver : BroadcastReceiver() {
     ) {
         NotificationHelper.createNotificationChannels(context)
 
-        // Early alerts are always plain notifications; only the event itself rings as an alarm.
-        val ringsAsAlarm = offset == 0 && (forceAlarm || reminder.alertStyle == AlertStyle.ALARM)
-        if (ringsAsAlarm && AlarmService.start(context, reminder.id, eventAt)) {
+        val style = if (offset > 0) reminder.earlyAlertStyle else reminder.alertStyle
+        val ringsAsAlarm = forceAlarm || style == AlertStyle.ALARM
+        if (ringsAsAlarm && AlarmService.start(context, reminder.id, eventAt, offset)) {
             done()
             return
         }
@@ -163,7 +163,9 @@ class AlarmReceiver : BroadcastReceiver() {
         // Speech is the one sound the app makes itself, so it honours Do Not Disturb and the
         // ringer by hand. It runs in a short foreground service: the speech engine is then
         // treated as in use and allowed to play.
-        val spoken = AlertSound.Speech("${reminder.displayName(context)}. $message")
+        val spoken = AlertSound.Speech(
+            listOf(reminder.alertTitle(context, eventAt), message).filter { it.isNotBlank() }.joinToString(". ")
+        )
         val (gatedSound, _) = AlertPlayer.gate(context, spoken, vibrate = false)
         if (gatedSound == AlertSound.Silent) {
             done()

@@ -71,8 +71,6 @@ data class SetupUiState(
     val allDone: Boolean get() = steps.all { it.done }
 
     val doneCount: Int get() = steps.count { it.done }
-
-    fun isDone(step: SetupStep): Boolean = steps.firstOrNull { it.step == step }?.done == true
 }
 
 /**

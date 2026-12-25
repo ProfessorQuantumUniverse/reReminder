@@ -1,0 +1,6 @@
+reReminder 4.3
+
+- Early alerts can ring as an alarm (#16). Pick a time under "Early alerts", then Notification or Alarm.
+- Fixed: with notifications blocked, an alarm could ring with no way to stop it. Opening the app now shows the alarm screen (#26).
+- A clock marks alarms, a bell marks notifications (#27).
+- Reminders without a message no longer say "Your message" (#29).

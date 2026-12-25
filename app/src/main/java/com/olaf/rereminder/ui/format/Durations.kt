@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.olaf.rereminder.R
+import com.olaf.rereminder.data.AlertStyle
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.Repeat
 import com.olaf.rereminder.data.RepeatUnit
@@ -261,10 +262,12 @@ fun offsetLabel(minutes: Int): String = when {
     else -> intervalLabel(minutes)
 }
 
-/** "None", "10 min before", "10 & 5 min before" style summary for the editor row. */
+/** "None", "10 min, 5 min before" or "10 min before · Alarm": the summary for the editor row. */
 @Composable
-fun earlyAlertsLabel(offsets: List<Int>): String {
+fun earlyAlertsLabel(offsets: List<Int>, style: AlertStyle): String {
     if (offsets.isEmpty()) return stringResource(R.string.early_alerts_none)
     val joined = offsets.sortedDescending().map { offsetLabel(it) }.joinToString(", ")
-    return stringResource(R.string.early_alerts_before, joined)
+    val summary = stringResource(R.string.early_alerts_before, joined)
+    if (style == AlertStyle.NOTIFICATION) return summary
+    return stringResource(R.string.schedule_summary, summary, stringResource(R.string.alert_style_alarm))
 }

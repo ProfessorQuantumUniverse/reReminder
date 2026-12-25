@@ -17,11 +17,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.olaf.rereminder.service.AlarmService
+import com.olaf.rereminder.ui.alarm.AlarmActivity
 import com.olaf.rereminder.ui.navigation.ReReminderApp
 import com.olaf.rereminder.ui.setup.SetupRoute
 import com.olaf.rereminder.ui.theme.Motion
 import com.olaf.rereminder.ui.theme.ReReminderTheme
 import com.olaf.rereminder.utils.PreferenceHelper
+import kotlinx.coroutines.launch
 
 /**
  * The app's only Activity. Every screen is a destination inside one Compose navigation graph, so
@@ -40,6 +46,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setupComplete = readSetupComplete()
+        showRingingAlarm()
 
         setContent {
             ReReminderTheme {
@@ -71,6 +78,20 @@ class MainActivity : ComponentActivity() {
         // because without them the app cannot do the one thing it is for.
         if (setupComplete && !notificationPermissionGranted()) {
             setupComplete = false
+        }
+    }
+
+    /**
+     * Opening the app while an alarm rings leads straight to its screen. With notifications blocked
+     * or swept away there would otherwise be no way to stop it (#26).
+     */
+    private fun showRingingAlarm() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                AlarmService.ringing.collect { alarm ->
+                    if (alarm != null) startActivity(AlarmActivity.intent(this@MainActivity))
+                }
+            }
         }
     }
 

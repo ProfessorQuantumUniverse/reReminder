@@ -93,7 +93,6 @@
     <string name="action_back">Zurück</string>
 
     <!-- Notification content -->
-    <string name="reminder_notification_text">Deine Nachricht</string>
     <string name="notification_channel_name">Erinnerungen</string>
     <string name="notification_channel_description">Erinnerungsbenachrichtigungen. reReminder spielt den Ton jeder Erinnerung selbst ab, daher bleibt dieser Kanal stumm.</string>
 
@@ -256,7 +255,7 @@
     <string name="early_alerts_none">Nein</string>
     <string name="early_alerts_before">%1$s vorher</string>
     <string name="early_alert_chip">%1$s vorher</string>
-    <string name="early_alerts_hint">Ein Hinweis vor jedem Termin, als Benachrichtigung. Bis zu drei.</string>
+    <string name="early_alerts_hint">Ein Hinweis vor jedem Termin. Bis zu drei.</string>
     <string name="early_alerts_interval_too_short">Das Intervall ist zu kurz für eine Vorab-Erinnerung.</string>
     <string name="notification_early">In %1$s · %2$s</string>
     <string name="next_at">Nächste: %1$s</string>
@@ -266,7 +265,7 @@
     <string name="editor_alert_style">Melden als</string>
     <string name="alert_style_notification">Benachrichtigung</string>
     <string name="alert_style_alarm">Wecker</string>
-    <string name="editor_alarm_hint">Ein Wecker füllt den Bildschirm und klingelt, bis du ihn beendest oder schlummerst. Vorab-Erinnerungen kommen weiterhin als Benachrichtigung.</string>
+    <string name="editor_alarm_hint">Ein Wecker füllt den Bildschirm und klingelt, bis du ihn beendest oder schlummerst.</string>
     <string name="alarm_full_screen_needed">Android braucht dein OK, bevor ein Wecker den Sperrbildschirm überdecken darf.</string>
     <string name="alarm_full_screen_allow">Erlauben</string>
     <string name="sound_dialog_title">Ton</string>
@@ -292,6 +291,7 @@
     <string name="speech_stream_notification">Benachrichtigungen</string>
     <string name="speech_stream_media">Medien</string>
     <string name="speech_stream_alarm">Weckern</string>
+    <string name="alarm_early">In %1$s</string>
     <string name="alarm_ringing">Klingelt</string>
     <string name="alarm_dismiss">Beenden</string>
     <string name="alarm_snooze">Schlummern</string>

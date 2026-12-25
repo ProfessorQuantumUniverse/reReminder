@@ -130,25 +130,23 @@ object NotificationHelper {
         onlyAlertOnce: Boolean = false,
     ): Notification {
         val builder = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notification_bell)
             .setContentTitle(reminder.displayName(context))
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(openAppIntent(context, reminder.id))
             .setAutoCancel(true)
             .setOnlyAlertOnce(onlyAlertOnce)
 
+        // Without a message the notification is just the reminder's name, with no body line.
+        if (message.isNotBlank()) {
+            builder.setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        }
+
         if (offsetMinutes > 0 && eventAt > 0L) {
             // An early alert is about something still ahead, so it says what and when.
-            builder.setSubText(
-                context.getString(
-                    R.string.notification_early,
-                    TimeLabels.offset(context, offsetMinutes),
-                    TimeLabels.clock(eventAt),
-                )
-            )
+            builder.setSubText(earlyLabel(context, offsetMinutes, eventAt))
             builder.setWhen(eventAt).setShowWhen(true)
         }
         if (eventAt > 0L && reminder.isLastEvent(eventAt)) {
@@ -158,11 +156,18 @@ object NotificationHelper {
         return builder.build()
     }
 
+    /** "In 10 min · 15:00": what an early alert announces, and when. */
+    fun earlyLabel(context: Context, offsetMinutes: Int, eventAt: Long): String = context.getString(
+        R.string.notification_early,
+        TimeLabels.offset(context, offsetMinutes),
+        TimeLabels.clock(eventAt),
+    )
+
     /** A quiet note that an alert could not ring — the phone was off, or nobody stopped the alarm. */
     fun showMissedNotification(context: Context, reminder: Reminder, eventAt: Long) {
         if (!canPost(context, CHANNEL_MISSED)) return
         val notification = NotificationCompat.Builder(context, CHANNEL_MISSED)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notification_bell)
             .setContentTitle(context.getString(R.string.notification_missed_title, reminder.displayName(context)))
             .setContentText(context.getString(R.string.notification_missed_text, TimeLabels.moment(context, eventAt)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

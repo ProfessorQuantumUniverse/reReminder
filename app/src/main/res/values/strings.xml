@@ -97,7 +97,6 @@
     <string name="action_back">Back</string>
 
     <!-- Notification content -->
-    <string name="reminder_notification_text">Your message</string>
     <string name="notification_channel_name">Reminders</string>
     <string name="notification_channel_description">Reminder notifications. reReminder plays each reminder\'s own sound, so this channel stays silent.</string>
 
@@ -259,7 +258,7 @@
     <string name="early_alerts_none">None</string>
     <string name="early_alerts_before">%1$s before</string>
     <string name="early_alert_chip">%1$s before</string>
-    <string name="early_alerts_hint">A heads-up before each event, as a notification. Up to three.</string>
+    <string name="early_alerts_hint">A heads-up before each event. Up to three.</string>
     <string name="early_alerts_interval_too_short">The interval is too short for an early alert.</string>
     <string name="notification_early">In %1$s · %2$s</string>
     <string name="next_at">Next: %1$s</string>
@@ -269,7 +268,7 @@
     <string name="editor_alert_style">Alert as</string>
     <string name="alert_style_notification">Notification</string>
     <string name="alert_style_alarm">Alarm</string>
-    <string name="editor_alarm_hint">An alarm fills the screen and keeps ringing until you dismiss or snooze it. Early alerts still arrive as notifications.</string>
+    <string name="editor_alarm_hint">An alarm fills the screen and keeps ringing until you dismiss or snooze it.</string>
     <string name="alarm_full_screen_needed">Android needs your OK before an alarm may cover the lock screen.</string>
     <string name="alarm_full_screen_allow">Allow</string>
     <string name="sound_dialog_title">Sound</string>
@@ -295,6 +294,7 @@
     <string name="speech_stream_notification">Notifications</string>
     <string name="speech_stream_media">Media</string>
     <string name="speech_stream_alarm">Alarms</string>
+    <string name="alarm_early">In %1$s</string>
     <string name="alarm_ringing">Ringing</string>
     <string name="alarm_dismiss">Dismiss</string>
     <string name="alarm_snooze">Snooze</string>

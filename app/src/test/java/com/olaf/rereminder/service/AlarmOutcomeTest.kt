@@ -69,6 +69,22 @@ class AlarmOutcomeTest {
         assertNotEquals(ringing.key, other.key)
     }
 
+    @Test
+    fun `an early alert is only ever dismissed, the event still rings by itself`() {
+        val early = ringing.copy(offsetMinutes = 10)
+        for (answer in AlarmAnswer.entries) {
+            assertEquals(AlarmOutcome.DISMISS, alarmOutcome(answer, early, early.key, snoozeOnSwipe = true))
+        }
+    }
+
+    @Test
+    fun `an answer to the early alert does not stop the event's own alarm`() {
+        val early = ringing.copy(offsetMinutes = 10)
+        for (answer in AlarmAnswer.entries) {
+            assertEquals(AlarmOutcome.IGNORE, outcome(answer, early.key))
+        }
+    }
+
     private fun outcome(answer: AlarmAnswer, targetKey: String?, snoozeOnSwipe: Boolean = false) =
         alarmOutcome(answer, ringing, targetKey, snoozeOnSwipe)
 

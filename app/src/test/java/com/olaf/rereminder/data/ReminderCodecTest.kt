@@ -48,6 +48,7 @@ class ReminderCodecTest {
                 repeat = Repeat(RepeatUnit.WEEKS, 2, weekdays = setOf(1, 4)),
                 startAtMillis = now,
                 earlyAlerts = listOf(10, 5),
+                earlyAlertStyle = AlertStyle.ALARM,
                 alertStyle = AlertStyle.ALARM,
                 sound = SoundChoice(SoundMode.TONE, "content://tone/1"),
                 sortIndex = 4,
@@ -56,6 +57,13 @@ class ReminderCodecTest {
         )
 
         assertEquals(reminders, ReminderCodec.decode(ReminderCodec.encode(reminders), now))
+    }
+
+    @Test
+    fun `early alerts saved before 4_3 stay notifications`() {
+        val saved = """{"version":2,"reminders":[{"id":1,"earlyAlerts":[10],"alertStyle":"ALARM"}]}"""
+
+        assertEquals(AlertStyle.NOTIFICATION, ReminderCodec.decode(saved, now).single().earlyAlertStyle)
     }
 
     @Test
