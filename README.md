@@ -60,6 +60,7 @@ Since **3.0** you are no longer limited to a single reminder: run as many indepe
 *   **Several times a day:** A day, week or month repeat can carry up to twelve times of day — twice a day at 07:00 and 19:00, or Thu and Sun at 15:00 and 17:00, as one reminder.
 *   **Early alerts:** Get a heads-up 10 and 5 minutes (or up to a day) before each event, as a notification or an alarm.
 *   **Start when you want:** Pin the first alert to a date and time, or simply start right away.
+*   **End when you want:** Set an end date and see how many reminders are left; once over, it simply switches off.
 
 ### Schedules
 *   **Pick your days and hours:** Run an interval reminder only Mon–Fri 08:00–17:00, only on weekends, or both: a reminder can have several time windows. Windows may cross midnight (22:00–06:00) for night shifts.

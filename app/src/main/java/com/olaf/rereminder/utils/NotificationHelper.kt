@@ -16,6 +16,7 @@ import com.olaf.rereminder.MainActivity
 import com.olaf.rereminder.R
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.displayName
+import com.olaf.rereminder.data.isLastEvent
 
 /**
  * Posts reminder notifications.
@@ -147,6 +148,10 @@ object NotificationHelper {
             // An early alert is about something still ahead, so it says what and when.
             builder.setSubText(earlyLabel(context, offsetMinutes, eventAt))
             builder.setWhen(eventAt).setShowWhen(true)
+        }
+        if (eventAt > 0L && reminder.isLastEvent(eventAt)) {
+            // The last event before the reminder's end says so, and so do its early alerts.
+            builder.setContentTitle(context.getString(R.string.notification_last_title, reminder.displayName(context)))
         }
         return builder.build()
     }

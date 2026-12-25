@@ -38,20 +38,29 @@ class ReminderScheduler(context: Context) {
 
         repository.mutate { reminders ->
             reminders.map { reminder ->
-                when {
-                    // The master switch silences everything without clearing per-timer state.
-                    !masterEnabled || !reminder.enabled -> {
-                        cancelAlarms(reminder.id)
-                        reminder.copy(nextTriggerAt = 0L, nextEventAt = 0L, snoozeUntil = 0L)
+                when (syncAction(reminder, masterEnabled, now)) {
+                    SyncAction.ARM -> {
+                        val restarted = reminder.id in restartIds || reminder.anchorMillis <= 0L
+                        arm(if (restarted) reminder.copy(anchorMillis = now) else reminder, now).offOnceEnded(now)
                     }
 
-                    else -> {
-                        val restarted = reminder.id in restartIds || reminder.anchorMillis <= 0L
-                        arm(if (restarted) reminder.copy(anchorMillis = now) else reminder, now)
+                    // Ended, but the last alarm it rang was snoozed: that one still rings.
+                    SyncAction.KEEP_SNOOZE -> armSnoozeOnly(reminder)
+
+                    // The master switch silences everything without clearing per-timer state.
+                    SyncAction.CLEAR -> {
+                        cancelAlarms(reminder.id)
+                        reminder.copy(nextTriggerAt = 0L, nextEventAt = 0L, snoozeUntil = 0L)
                     }
                 }
             }
         }
+    }
+
+    private fun armSnoozeOnly(reminder: Reminder): Reminder {
+        alarmManager.cancel(remindIntent(reminder.id, null))
+        setAlarm(snoozeIntent(reminder.id), reminder.snoozeUntil, reminder.id)
+        return reminder.copy(nextTriggerAt = 0L, nextEventAt = 0L)
     }
 
     /** Restarts one timer's countdown — after it was switched on or its timing changed. */

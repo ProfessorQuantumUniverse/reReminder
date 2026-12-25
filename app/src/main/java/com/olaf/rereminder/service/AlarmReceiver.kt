@@ -10,7 +10,7 @@ import com.olaf.rereminder.data.AlertStyle
 import com.olaf.rereminder.data.MessageTemplate
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.ReminderRepository
-import com.olaf.rereminder.data.displayName
+import com.olaf.rereminder.data.alertTitle
 import com.olaf.rereminder.data.producesAlertAt
 import com.olaf.rereminder.utils.AlertPlayer
 import com.olaf.rereminder.utils.AlertSound
@@ -116,11 +116,12 @@ class AlarmReceiver : BroadcastReceiver() {
         val reminder = repository.takeIf { it.ensureLoaded() }?.get(id)
         val scheduler = ReminderScheduler(context)
         scheduler.clearSnooze(id)
-        if (reminder == null || !reminder.enabled || !PreferenceHelper(context).isMasterEnabled()) {
+        val now = System.currentTimeMillis()
+        // The last alarm of a reminder that has ended since is still worth its snooze.
+        if (reminder == null || !snoozeRings(reminder, PreferenceHelper(context).isMasterEnabled(), now)) {
             done()
             return
         }
-        val now = System.currentTimeMillis()
         alert(context, reminder, eventAt = now, offset = 0, now = now, done = done, forceAlarm = true)
     }
 
@@ -163,7 +164,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // ringer by hand. It runs in a short foreground service: the speech engine is then
         // treated as in use and allowed to play.
         val spoken = AlertSound.Speech(
-            listOf(reminder.displayName(context), message).filter { it.isNotBlank() }.joinToString(". ")
+            listOf(reminder.alertTitle(context, eventAt), message).filter { it.isNotBlank() }.joinToString(". ")
         )
         val (gatedSound, _) = AlertPlayer.gate(context, spoken, vibrate = false)
         if (gatedSound == AlertSound.Silent) {
