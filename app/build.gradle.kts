@@ -7,7 +7,28 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Google Play gets the app bundle, and it must not contain a donation link. Building a bundle leaves
+// the Ko-fi code and texts out; every APK build (F-Droid, GitHub, Run in Android Studio) has them.
+val forPlay = gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle") }
+
+// The check above only sees the names as typed, so an abbreviation such as `bR` would slip through.
+// The task graph has the real tasks: stop before a bundle with the Ko-fi link gets built.
+gradle.taskGraph.whenReady {
+    val buildsBundle = allTasks.any { it.project == project && it.name.matches(Regex("package.*Bundle")) }
+    if (buildsBundle && !forPlay) {
+        throw GradleException(
+            "This bundle would contain the Ko-fi link, which is not allowed on Google Play. " +
+                "Write the task name out in full, e.g. ./gradlew bundleRelease"
+        )
+    }
+}
+
 android {
+    sourceSets["main"].apply {
+        kotlin.srcDir(if (forPlay) "src/supportOff/kotlin" else "src/supportOn/kotlin")
+        if (!forPlay) res.srcDir("src/supportOn/res")
+    }
+
     namespace = "com.olaf.rereminder"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
@@ -15,8 +36,8 @@ android {
         applicationId = "com.olaf.rereminder"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 10
-        versionName = "4.2"
+        versionCode = 11
+        versionName = "4.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

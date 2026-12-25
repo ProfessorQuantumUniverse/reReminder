@@ -427,6 +427,8 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
 
+            SupportSection()
+
             Spacer(Modifier.height(8.dp))
             MadeInEurope()
             Spacer(Modifier.height(8.dp))
