@@ -364,7 +364,7 @@ fun ReminderEditorScreen(
                 SectionDivider()
                 SectionValueRow(
                     title = stringResource(R.string.early_alerts_title),
-                    value = earlyAlertsLabel(draft.earlyAlerts),
+                    value = earlyAlertsLabel(draft.earlyAlerts, draft.earlyAlertStyle),
                     onClick = { showEarlyDialog = true },
                 )
             }
@@ -377,7 +377,7 @@ fun ReminderEditorScreen(
                         onStyle = { style -> onChange { it.copy(alertStyle = style) } },
                     )
                     AnimatedVisibility(
-                        visible = draft.alertStyle == AlertStyle.ALARM && !fullScreenAllowed,
+                        visible = draft.canRingAsAlarm && !fullScreenAllowed,
                         enter = fadeIn() + expandVertically(Motion.spatial()),
                         exit = fadeOut() + shrinkVertically(Motion.snappy()),
                     ) {
@@ -509,10 +509,12 @@ fun ReminderEditorScreen(
     if (showEarlyDialog) {
         EarlyAlertsDialog(
             selected = draft.earlyAlerts,
+            style = draft.earlyAlertStyle,
+            accent = accent,
             shortestGapMinutes = draft.repeat.shortestGapMinutes,
             onDismiss = { showEarlyDialog = false },
-            onConfirm = { offsets ->
-                onChange { it.copy(earlyAlerts = offsets) }
+            onConfirm = { offsets, style ->
+                onChange { it.copy(earlyAlerts = offsets, earlyAlertStyle = style) }
                 showEarlyDialog = false
             },
         )
@@ -897,57 +899,62 @@ private fun EditableRow(
 
 // --- Alerts ---------------------------------------------------------------
 
-/** Notification or alarm (#10). The chosen icon gives a small wiggle, like a bell being rung. */
 @Composable
 private fun AlertStyleRow(style: AlertStyle, accent: Color, onStyle: (AlertStyle) -> Unit) {
-    val view = LocalView.current
     Column(modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
         Text(
             text = stringResource(R.string.editor_alert_style),
             style = MaterialTheme.typography.bodyLarge,
         )
         Spacer(Modifier.height(10.dp))
-        val options = AlertStyle.entries
-        val labels = options.map {
-            stringResource(if (it == AlertStyle.ALARM) R.string.alert_style_alarm else R.string.alert_style_notification)
-        }
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val labelStyle = rememberSegmentLabelStyle(
-                labels,
-                maxWidth,
-                MaterialTheme.typography.labelLarge,
-                reserved = SegmentPadding + SegmentIconWidth,
-            )
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, option ->
-                    val selected = style == option
-                    SegmentedButton(
-                        selected = selected,
-                        onClick = {
-                            if (!selected) {
-                                view.tick()
-                                onStyle(option)
-                            }
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = accent.copy(alpha = 0.18f),
-                        ),
-                        icon = {
-                            WigglingIcon(
-                                selected = selected,
-                                icon = {
-                                    Icon(
-                                        if (option == AlertStyle.ALARM) Icons.Rounded.Alarm else Icons.Rounded.NotificationsNone,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                            )
-                        },
-                        label = { Text(labels[index], style = labelStyle, maxLines = 1, softWrap = false) },
-                    )
-                }
+        AlertStylePicker(style = style, accent = accent, onStyle = onStyle)
+    }
+}
+
+/** Notification or alarm (#10). The chosen icon gives a small wiggle, like a bell being rung. */
+@Composable
+internal fun AlertStylePicker(style: AlertStyle, accent: Color, onStyle: (AlertStyle) -> Unit) {
+    val view = LocalView.current
+    val options = AlertStyle.entries
+    val labels = options.map {
+        stringResource(if (it == AlertStyle.ALARM) R.string.alert_style_alarm else R.string.alert_style_notification)
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val labelStyle = rememberSegmentLabelStyle(
+            labels,
+            maxWidth,
+            MaterialTheme.typography.labelLarge,
+            reserved = SegmentPadding + SegmentIconWidth,
+        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, option ->
+                val selected = style == option
+                SegmentedButton(
+                    selected = selected,
+                    onClick = {
+                        if (!selected) {
+                            view.tick()
+                            onStyle(option)
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = accent.copy(alpha = 0.18f),
+                    ),
+                    icon = {
+                        WigglingIcon(
+                            selected = selected,
+                            icon = {
+                                Icon(
+                                    if (option == AlertStyle.ALARM) Icons.Rounded.Alarm else Icons.Rounded.NotificationsNone,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
+                    },
+                    label = { Text(labels[index], style = labelStyle, maxLines = 1, softWrap = false) },
+                )
             }
         }
     }

@@ -223,6 +223,8 @@ data class Reminder(
     val anchorMillis: Long = 0L,
     /** Minutes before each event to alert as well, e.g. [10, 5]. */
     val earlyAlerts: List<Int> = emptyList(),
+    /** How [earlyAlerts] announce themselves, whatever the event itself does (#16). */
+    val earlyAlertStyle: AlertStyle = AlertStyle.NOTIFICATION,
     val alertStyle: AlertStyle = AlertStyle.NOTIFICATION,
     val sound: SoundChoice = SoundChoice(),
     val vibrationEnabled: Boolean = true,
@@ -235,6 +237,11 @@ data class Reminder(
     /** A snoozed alarm rings again at this moment; 0 when nothing is snoozed. */
     val snoozeUntil: Long = 0L,
 ) {
+    /** True when anything about this reminder can ring as an alarm, early or on time. */
+    val canRingAsAlarm: Boolean
+        get() = alertStyle == AlertStyle.ALARM ||
+            (earlyAlerts.isNotEmpty() && earlyAlertStyle == AlertStyle.ALARM)
+
     /** True when the user pinned an explicit first-event date and time. */
     val hasStartMoment: Boolean
         get() = startAtMillis > 0L

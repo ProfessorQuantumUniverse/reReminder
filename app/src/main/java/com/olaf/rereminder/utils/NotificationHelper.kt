@@ -145,17 +145,18 @@ object NotificationHelper {
 
         if (offsetMinutes > 0 && eventAt > 0L) {
             // An early alert is about something still ahead, so it says what and when.
-            builder.setSubText(
-                context.getString(
-                    R.string.notification_early,
-                    TimeLabels.offset(context, offsetMinutes),
-                    TimeLabels.clock(eventAt),
-                )
-            )
+            builder.setSubText(earlyLabel(context, offsetMinutes, eventAt))
             builder.setWhen(eventAt).setShowWhen(true)
         }
         return builder.build()
     }
+
+    /** "In 10 min · 15:00": what an early alert announces, and when. */
+    fun earlyLabel(context: Context, offsetMinutes: Int, eventAt: Long): String = context.getString(
+        R.string.notification_early,
+        TimeLabels.offset(context, offsetMinutes),
+        TimeLabels.clock(eventAt),
+    )
 
     /** A quiet note that an alert could not ring — the phone was off, or nobody stopped the alarm. */
     fun showMissedNotification(context: Context, reminder: Reminder, eventAt: Long) {

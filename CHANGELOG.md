@@ -4,6 +4,25 @@ All notable changes to reReminder are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Early alerts as an alarm (#16).** The early alerts dialog asks whether they arrive as a
+  notification or an alarm, separately from the event itself. Notification stays the default.
+  An early alarm has no snooze, because the event it announces still rings by itself.
+
+### Changed
+
+- **A clock for alarms, a bell for notifications (#27)**, in the list and in the status bar.
+  Thanks to @pietrohansel.
+
+### Fixed
+
+- **An alarm could ring with no way to stop it (#26)** when notifications were blocked. Opening
+  the app while an alarm rings now leads straight to the alarm screen.
+- A reminder without a message no longer shows or speaks "Your message" (#29). Thanks to @gruvw.
+
 ## [4.2] — 2026-11-23
 
 Several times a day, monthly rules by weekday, and an app that fits every screen.

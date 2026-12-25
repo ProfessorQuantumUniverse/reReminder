@@ -1,5 +1,7 @@
 package com.olaf.rereminder.ui.alarm
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +109,12 @@ class AlarmActivity : ComponentActivity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    companion object {
+        fun intent(context: Context): Intent = Intent(context, AlarmActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+        )
     }
 }
 
@@ -185,6 +194,16 @@ private fun AlarmScreen(
 
                 Spacer(Modifier.height(36.dp))
 
+                if (alarm.isEarly) {
+                    Text(
+                        text = stringResource(
+                            R.string.alarm_early,
+                            TimeLabels.offset(LocalContext.current, alarm.offsetMinutes),
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
                     text = TimeLabels.clock(alarm.eventAt),
                     style = MaterialTheme.typography.displayLarge,
@@ -218,28 +237,30 @@ private fun AlarmScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val snoozeSource = remember { MutableInteractionSource() }
-                    FilledTonalButton(
-                        onClick = { view.tap(); onSnooze() },
-                        interactionSource = snoozeSource,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(64.dp)
-                            .pressScale(snoozeSource, pressedScale = 0.94f),
-                    ) {
-                        Icon(Icons.Rounded.Snooze, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                stringResource(R.string.alarm_snooze),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                            )
-                            Text(
-                                stringResource(R.string.snooze_minutes, alarm.snoozeMinutes),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
+                    if (alarm.canSnooze) {
+                        val snoozeSource = remember { MutableInteractionSource() }
+                        FilledTonalButton(
+                            onClick = { view.tap(); onSnooze() },
+                            interactionSource = snoozeSource,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(64.dp)
+                                .pressScale(snoozeSource, pressedScale = 0.94f),
+                        ) {
+                            Icon(Icons.Rounded.Snooze, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    stringResource(R.string.alarm_snooze),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    stringResource(R.string.snooze_minutes, alarm.snoozeMinutes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                     val dismissSource = remember { MutableInteractionSource() }

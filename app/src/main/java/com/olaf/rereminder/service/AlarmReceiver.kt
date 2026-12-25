@@ -135,9 +135,9 @@ class AlarmReceiver : BroadcastReceiver() {
     ) {
         NotificationHelper.createNotificationChannels(context)
 
-        // Early alerts are always plain notifications; only the event itself rings as an alarm.
-        val ringsAsAlarm = offset == 0 && (forceAlarm || reminder.alertStyle == AlertStyle.ALARM)
-        if (ringsAsAlarm && AlarmService.start(context, reminder.id, eventAt)) {
+        val style = if (offset > 0) reminder.earlyAlertStyle else reminder.alertStyle
+        val ringsAsAlarm = forceAlarm || style == AlertStyle.ALARM
+        if (ringsAsAlarm && AlarmService.start(context, reminder.id, eventAt, offset)) {
             done()
             return
         }

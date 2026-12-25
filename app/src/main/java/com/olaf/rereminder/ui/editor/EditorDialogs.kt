@@ -80,6 +80,7 @@ import com.olaf.rereminder.ui.components.SectionValueRow
 import com.olaf.rereminder.ui.components.isVeryShort
 import com.olaf.rereminder.ui.format.formatMinuteOfDay
 import com.olaf.rereminder.ui.format.offsetLabel
+import com.olaf.rereminder.ui.theme.Motion
 import com.olaf.rereminder.ui.theme.tap
 import com.olaf.rereminder.ui.theme.tappable
 import com.olaf.rereminder.utils.AlertPlayer
@@ -247,17 +248,23 @@ internal fun TimePickerDialog(
 /** The offsets offered, in minutes. Only those shorter than the gap between events appear. */
 private val EarlyAlertChoices = listOf(5, 10, 15, 30, 60, 24 * 60)
 
-/** Pick up to [Reminder.MAX_EARLY_ALERTS] heads-ups ahead of each event (#11). */
+/**
+ * Pick up to [Reminder.MAX_EARLY_ALERTS] heads-ups ahead of each event (#11), and how they arrive
+ * (#16). That second question only shows once there is something to ask it about.
+ */
 @Composable
 internal fun EarlyAlertsDialog(
     selected: List<Int>,
+    style: AlertStyle,
+    accent: Color,
     shortestGapMinutes: Long,
     onDismiss: () -> Unit,
-    onConfirm: (List<Int>) -> Unit,
+    onConfirm: (List<Int>, AlertStyle) -> Unit,
 ) {
     val view = LocalView.current
     val choices = EarlyAlertChoices.filter { it < shortestGapMinutes }
     var picked by rememberSaveable { mutableStateOf(selected.filter { it in choices }) }
+    var pickedStyle by rememberSaveable { mutableStateOf(style) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -307,10 +314,20 @@ internal fun EarlyAlertsDialog(
                         )
                     }
                 }
+                AnimatedVisibility(
+                    visible = picked.isNotEmpty(),
+                    enter = fadeIn() + expandVertically(Motion.spatial()),
+                    exit = fadeOut() + shrinkVertically(Motion.snappy()),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(16.dp))
+                        AlertStylePicker(style = pickedStyle, accent = accent, onStyle = { pickedStyle = it })
+                    }
+                }
             }
         },
         confirmButton = {
-            Button(onClick = { view.tap(); onConfirm(picked.sortedDescending()) }) {
+            Button(onClick = { view.tap(); onConfirm(picked.sortedDescending(), pickedStyle) }) {
                 Text(stringResource(R.string.action_ok))
             }
         },

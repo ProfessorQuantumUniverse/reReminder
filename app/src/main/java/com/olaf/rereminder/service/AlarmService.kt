@@ -14,9 +14,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.olaf.rereminder.R
+import com.olaf.rereminder.data.AlertStyle
 import com.olaf.rereminder.data.MessageTemplate
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.ReminderRepository
+import com.olaf.rereminder.data.SoundChoice
+import com.olaf.rereminder.data.SoundMode
 import com.olaf.rereminder.data.displayName
 import com.olaf.rereminder.ui.alarm.AlarmActivity
 import com.olaf.rereminder.utils.AlertMode
@@ -38,9 +41,16 @@ data class RingingAlarm(
     val eventAt: Long,
     val colorIndex: Int,
     val snoozeMinutes: Int,
+    /** Minutes ahead of [eventAt] for an early alert, 0 for the event itself. */
+    val offsetMinutes: Int = 0,
 ) {
     /** Names this one occurrence in the intents of its screen and notification. */
-    val key: String get() = "rereminder://alarm/$reminderId/$eventAt"
+    val key: String get() = "rereminder://alarm/$reminderId/$eventAt/$offsetMinutes"
+
+    val isEarly: Boolean get() = offsetMinutes > 0
+
+    /** An early alert has nothing to snooze: the event it announces rings by itself. */
+    val canSnooze: Boolean get() = !isEarly
 }
 
 /** How the user answered a ringing alarm: a dismiss or snooze button, or a swipe on its notification. */
@@ -64,10 +74,10 @@ internal fun alarmOutcome(
     targetKey != null && targetKey != ringing.key -> AlarmOutcome.IGNORE
     else -> when (answer) {
         AlarmAnswer.DISMISS -> AlarmOutcome.DISMISS
-        AlarmAnswer.SNOOZE -> AlarmOutcome.SNOOZE
+        AlarmAnswer.SNOOZE -> if (ringing.canSnooze) AlarmOutcome.SNOOZE else AlarmOutcome.DISMISS
         AlarmAnswer.SWIPE -> when {
             targetKey == null -> AlarmOutcome.IGNORE
-            snoozeOnSwipe -> AlarmOutcome.SNOOZE
+            snoozeOnSwipe && ringing.canSnooze -> AlarmOutcome.SNOOZE
             else -> AlarmOutcome.DISMISS
         }
     }
@@ -96,6 +106,7 @@ class AlarmService : Service() {
             ACTION_START -> startRinging(
                 reminderId = intent.getIntExtra(ReminderScheduler.EXTRA_REMINDER_ID, -1),
                 eventAt = intent.getLongExtra(ReminderScheduler.EXTRA_EVENT_AT, System.currentTimeMillis()),
+                offsetMinutes = intent.getIntExtra(ReminderScheduler.EXTRA_OFFSET_MINUTES, 0),
             )
 
             ACTION_DISMISS -> answer(AlarmAnswer.DISMISS, intent.dataString)
@@ -109,7 +120,7 @@ class AlarmService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startRinging(reminderId: Int, eventAt: Long) {
+    private fun startRinging(reminderId: Int, eventAt: Long, offsetMinutes: Int) {
         val reminder = ReminderRepository.get(this).get(reminderId)
         val preferences = PreferenceHelper(this)
         val alarm = RingingAlarm(
@@ -119,6 +130,7 @@ class AlarmService : Service() {
             eventAt = eventAt,
             colorIndex = reminder?.colorIndex ?: 0,
             snoozeMinutes = preferences.getSnoozeMinutes(),
+            offsetMinutes = offsetMinutes,
         )
 
         // startForegroundService() obliges us to go foreground promptly, whatever happens next.
@@ -140,9 +152,9 @@ class AlarmService : Service() {
             // Without the foreground service, a plain notification is the honest fallback — on
             // the reminder's sound channel, not the silent one, so the alarm is still heard.
             reminder?.let {
-                val plan = SoundChannels.plan(it, preferences, early = false)
+                val plan = SoundChannels.plan(it, preferences, early = alarm.isEarly)
                 val channelId = SoundChannels.channelFor(this, plan.tone, plan.vibration)
-                NotificationHelper.showReminderNotification(this, it, alarm.message, eventAt, 0, channelId)
+                NotificationHelper.showReminderNotification(this, it, alarm.message, eventAt, offsetMinutes, channelId)
             }
             stopRinging()
             return
@@ -164,7 +176,12 @@ class AlarmService : Service() {
         // The top-bar mode wins here too: a muted phone gets a silent alarm screen.
         val mode = preferences.getAlertMode()
         val sound = if (mode == AlertMode.SOUND) {
-            AlertPlayer.resolveSound(reminder, preferences, alarm = true, spokenText = spoken)
+            // A notification's own tone is not made to ring on a loop, so its early alarm takes the
+            // alarm sound from Settings.
+            val borrowed = alarm.isEarly && reminder.alertStyle == AlertStyle.NOTIFICATION &&
+                reminder.sound.mode == SoundMode.TONE
+            val source = if (borrowed) reminder.copy(sound = SoundChoice()) else reminder
+            AlertPlayer.resolveSound(source, preferences, alarm = true, spokenText = spoken)
         } else {
             AlertSound.Silent
         }
@@ -194,6 +211,8 @@ class AlarmService : Service() {
     }
 
     private fun markMissed(alarm: RingingAlarm) {
+        // An unanswered early alert is not a missed event: that one is still to come.
+        if (alarm.isEarly) return
         ReminderRepository.get(this).get(alarm.reminderId)?.let {
             NotificationHelper.showMissedNotification(this, it, alarm.eventAt)
         }
@@ -249,11 +268,18 @@ class AlarmService : Service() {
             .setContentIntent(activityIntent())
             .setFullScreenIntent(activityIntent(), true)
             .setDeleteIntent(answerIntent(ACTION_NOTIFICATION_SWIPED, alarm))
-            .addAction(
-                0,
-                getString(R.string.alarm_snooze_minutes, alarm.snoozeMinutes),
-                answerIntent(ACTION_SNOOZE, alarm),
-            )
+            .apply {
+                if (alarm.isEarly) {
+                    setSubText(NotificationHelper.earlyLabel(this@AlarmService, alarm.offsetMinutes, alarm.eventAt))
+                }
+                if (alarm.canSnooze) {
+                    addAction(
+                        0,
+                        getString(R.string.alarm_snooze_minutes, alarm.snoozeMinutes),
+                        answerIntent(ACTION_SNOOZE, alarm),
+                    )
+                }
+            }
             .addAction(0, getString(R.string.alarm_dismiss), answerIntent(ACTION_DISMISS, alarm))
             .build()
 
@@ -268,9 +294,7 @@ class AlarmService : Service() {
     private fun activityIntent(): PendingIntent = PendingIntent.getActivity(
         this,
         0,
-        Intent(this, AlarmActivity::class.java).addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
-        ),
+        AlarmActivity.intent(this),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
@@ -302,11 +326,12 @@ class AlarmService : Service() {
         val ringing: StateFlow<RingingAlarm?> = _ringing.asStateFlow()
 
         /** Returns false when Android would not let the service start; the caller then notifies. */
-        fun start(context: Context, reminderId: Int, eventAt: Long): Boolean {
+        fun start(context: Context, reminderId: Int, eventAt: Long, offsetMinutes: Int = 0): Boolean {
             val intent = Intent(context, AlarmService::class.java).apply {
                 action = ACTION_START
                 putExtra(ReminderScheduler.EXTRA_REMINDER_ID, reminderId)
                 putExtra(ReminderScheduler.EXTRA_EVENT_AT, eventAt)
+                putExtra(ReminderScheduler.EXTRA_OFFSET_MINUTES, offsetMinutes)
             }
             return runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { Log.w(TAG, "Alarm service not allowed to start", it) }
