@@ -722,7 +722,8 @@ private fun ReminderCard(
                             color = titleColor,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (reminder.alertStyle == AlertStyle.ALARM) {
+                        // A running alarm already shows its clock in the badge; once is enough.
+                        if (reminder.alertStyle == AlertStyle.ALARM && (!active || row.isPending)) {
                             Spacer(Modifier.width(6.dp))
                             Icon(
                                 Icons.Rounded.Alarm,
@@ -976,13 +977,18 @@ private fun ProgressBadge(row: ReminderRow, accent: Color, active: Boolean, comp
                 },
                 label = "badgeIcon",
             ) { state ->
+                val isAlarm = row.reminder.alertStyle == AlertStyle.ALARM
                 Icon(
                     imageVector = when (state) {
-                        BadgeIcon.RUNNING -> if (row.reminder.alertStyle == AlertStyle.ALARM) Icons.Rounded.Alarm else Icons.Rounded.NotificationsActive
+                        BadgeIcon.RUNNING -> if (isAlarm) Icons.Rounded.Alarm else Icons.Rounded.NotificationsActive
                         BadgeIcon.PENDING -> Icons.Rounded.EventAvailable
                         BadgeIcon.OFF -> Icons.Rounded.NotificationsOff
                     },
-                    contentDescription = null,
+                    contentDescription = if (state == BadgeIcon.RUNNING && isAlarm) {
+                        stringResource(R.string.alert_style_alarm)
+                    } else {
+                        null
+                    },
                     modifier = Modifier.size(18.dp),
                     tint = if (state == BadgeIcon.OFF) {
                         MaterialTheme.colorScheme.onSurfaceVariant

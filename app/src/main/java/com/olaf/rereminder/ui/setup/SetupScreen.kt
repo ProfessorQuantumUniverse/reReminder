@@ -36,7 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
@@ -342,7 +342,7 @@ private fun SetupStepCard(
                         if (state.step == SetupStep.MANUFACTURER) {
                             Spacer(Modifier.width(8.dp))
                             Icon(
-                                Icons.Rounded.OpenInNew,
+                                Icons.AutoMirrored.Rounded.OpenInNew,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
