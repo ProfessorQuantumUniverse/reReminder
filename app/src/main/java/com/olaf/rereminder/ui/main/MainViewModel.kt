@@ -54,8 +54,6 @@ data class MainUiState(
 ) {
     val isEmpty: Boolean get() = loaded && rows.isEmpty()
 
-    val activeCount: Int get() = rows.count { it.reminder.enabled }
-
     val canReorder: Boolean get() = sortMode == PreferenceHelper.SORT_CUSTOM && rows.size > 1
 
     /** Whichever enabled timer fires soonest — drives the summary line. */

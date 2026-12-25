@@ -19,9 +19,7 @@ data class Alert(
     val alertAt: Long,
     val eventAt: Long,
     val offsetMinutes: Int = 0,
-) {
-    val isEarly: Boolean get() = offsetMinutes > 0
-}
+)
 
 /*
  * The schedule math. Everything here is pure — no Android, no clock — so it is covered by plain
