@@ -518,6 +518,141 @@ class ScheduleTest {
         assertFalse(reminder.producesAlertAt(at(2026, 10, 5, 11, 10), zone))
     }
 
+    // --- An end ------------------------------------------------------------------------------
+
+    @Test
+    fun `an event right on the end still happens, nothing after it`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(30),
+            anchorMillis = at(2026, 10, 5, 14, 0),
+            endAtMillis = at(2026, 10, 5, 15, 30),
+        )
+
+        assertEquals(at(2026, 10, 5, 15, 30), reminder.next(at(2026, 10, 5, 15, 0)))
+        assertNull(reminder.next(at(2026, 10, 5, 15, 30)))
+        assertNull(reminder.nextAlertAfter(at(2026, 10, 5, 15, 30), zone))
+    }
+
+    @Test
+    fun `the events left are counted up to the end, with the last of them`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(30),
+            anchorMillis = at(2026, 10, 5, 14, 0),
+            endAtMillis = at(2026, 10, 5, 16, 10),
+        )
+
+        // 14:30, 15:00, 15:30 and 16:00.
+        assertEquals(EventsLeft(4, at(2026, 10, 5, 16, 0)), reminder.eventsLeftAfter(at(2026, 10, 5, 14, 0), zone))
+        assertEquals(EventsLeft(0, null), reminder.eventsLeftAfter(at(2026, 10, 5, 16, 0), zone))
+        assertNull(reminder.copy(endAtMillis = 0L).eventsLeftAfter(at(2026, 10, 5, 14, 0), zone))
+    }
+
+    @Test
+    fun `a calendar end at one of the times keeps it, between two times only the first`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = Repeat(RepeatUnit.DAYS, 1, timesOfDay = setOf(7 * 60, 19 * 60)),
+            startAtMillis = at(2026, 10, 5, 0, 0),
+            endAtMillis = at(2026, 10, 7, 19, 0),
+        )
+
+        assertEquals(EventsLeft(6, at(2026, 10, 7, 19, 0)), reminder.eventsLeftAfter(at(2026, 10, 4, 12, 0), zone))
+        assertFalse(reminder.isLastEvent(at(2026, 10, 7, 7, 0), zone))
+        assertTrue(reminder.isLastEvent(at(2026, 10, 7, 19, 0), zone))
+
+        val noon = reminder.copy(endAtMillis = at(2026, 10, 7, 12, 0))
+        assertEquals(EventsLeft(5, at(2026, 10, 7, 7, 0)), noon.eventsLeftAfter(at(2026, 10, 4, 12, 0), zone))
+        assertTrue(noon.isLastEvent(at(2026, 10, 7, 7, 0), zone))
+    }
+
+    @Test
+    fun `an event in the minute of the end still happens, seconds and all`() {
+        // Switched on at 14:00:37: every event lands 37 seconds past its minute.
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(30),
+            anchorMillis = at(2026, 10, 5, 14, 0) + 37_000L,
+            endAtMillis = at(2026, 10, 5, 15, 30),
+        )
+
+        assertEquals(at(2026, 10, 5, 15, 30) + 37_000L, reminder.next(at(2026, 10, 5, 15, 10)))
+        assertNull(reminder.next(at(2026, 10, 5, 15, 30) + 37_000L))
+        assertTrue(reminder.isLastEvent(at(2026, 10, 5, 15, 30) + 37_000L, zone))
+    }
+
+    @Test
+    fun `once its last event has gone off a reminder has ended`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(60),
+            startAtMillis = at(2026, 10, 5, 9, 0),
+            endAtMillis = at(2026, 10, 5, 11, 30),
+        )
+
+        assertFalse(reminder.hasEnded(at(2026, 10, 5, 10, 59), zone))
+        assertTrue(reminder.hasEnded(at(2026, 10, 5, 11, 0), zone))
+        assertFalse(reminder.canSwitchOn(at(2026, 10, 5, 11, 0), zone))
+        assertFalse(reminder.copy(endAtMillis = 0L).hasEnded(at(2026, 10, 5, 11, 0), zone))
+        assertTrue(reminder.copy(endAtMillis = at(2026, 10, 6, 0, 0)).canSwitchOn(at(2026, 10, 5, 11, 0), zone))
+    }
+
+    @Test
+    fun `switching on counts afresh, so a near end can leave nothing to go off`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(30),
+            anchorMillis = at(2026, 10, 5, 9, 0),
+            endAtMillis = at(2026, 10, 5, 10, 10),
+        )
+        val now = at(2026, 10, 5, 9, 45)
+
+        // Running, 10:00 is still ahead; switched on now, the first one would be 10:15.
+        assertFalse(reminder.hasEnded(now, zone))
+        assertFalse(reminder.canSwitchOn(now, zone))
+    }
+
+    @Test
+    fun `a reminder that can never fire has not ended`() {
+        val noStart = Reminder(id = 1, repeat = Repeat(RepeatUnit.DAYS, 1), endAtMillis = at(2026, 10, 5, 12, 0))
+
+        assertFalse(noStart.hasEnded(at(2026, 10, 6, 12, 0), zone))
+        assertNull(noStart.eventsLeftAfter(at(2026, 10, 1, 12, 0), zone))
+    }
+
+    @Test
+    fun `an end before the next window means no event at all`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(30),
+            windows = listOf(workHours),
+            anchorMillis = at(2026, 9, 22, 10, 7),
+            endAtMillis = at(2026, 9, 23, 8, 0),
+        )
+
+        assertNull(reminder.next(at(2026, 9, 22, 20, 0)))
+        assertEquals(
+            at(2026, 9, 23, 9, 7),
+            reminder.copy(endAtMillis = at(2026, 9, 23, 9, 10)).next(at(2026, 9, 22, 20, 0)),
+        )
+    }
+
+    @Test
+    fun `past the cap the count says many and leaves the last one out`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = every(1),
+            anchorMillis = at(2026, 10, 5, 0, 0),
+            endAtMillis = at(2026, 10, 7, 0, 0),
+        )
+
+        val left = reminder.eventsLeftAfter(at(2026, 10, 5, 0, 0), zone)!!
+        assertTrue(left.isMany)
+        assertNull(left.lastAt)
+        assertFalse(EventsLeft(MAX_COUNTED_EVENTS, at(2026, 10, 6, 0, 0)).isMany)
+    }
+
     @Test
     fun `startMomentOf builds the local moment the user picked`() {
         val millis = Reminder.startMomentOf(LocalDate.of(2026, 9, 23), 13 * 60 + 47, zone)

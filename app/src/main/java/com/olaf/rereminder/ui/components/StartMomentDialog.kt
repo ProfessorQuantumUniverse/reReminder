@@ -29,6 +29,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -80,6 +81,9 @@ private enum class Step { DATE, TIME }
  *
  * Built on a raw [Dialog] rather than an `AlertDialog`: Material's date grid asks for a fixed
  * 360dp, and an alert dialog's insets clip the last weekday column off it.
+ *
+ * The end of a reminder is picked with the same dialog: it passes its own [title], and its
+ * [immediateLabel] chip ("No end") clears the end the way "Right away" un-pins a start.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,6 +95,12 @@ fun StartMomentDialog(
     allowImmediate: Boolean = true,
     /** False to ask for the day alone, for repeats whose times of day are set elsewhere. */
     pickTime: Boolean = true,
+    /** Replaces the start's own title. */
+    title: String? = null,
+    /** Replaces "Right away" on the chip that confirms 0, i.e. no moment at all. */
+    immediateLabel: String? = null,
+    /** Days before this one can't be picked, in the calendar or by a shortcut; null allows any. */
+    earliestDate: LocalDate? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -107,8 +117,17 @@ fun StartMomentDialog(
 
     var step by remember { mutableStateOf(Step.DATE) }
 
+    val selectableDates = remember(earliestDate) {
+        object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                earliestDate == null || !utcDate(utcTimeMillis).isBefore(earliestDate)
+
+            override fun isSelectableYear(year: Int): Boolean = earliestDate == null || year >= earliestDate.year
+        }
+    }
     val datePickerState = rememberDatePickerState(
         initialSelectedDateMillis = seed.toLocalDate().toUtcMillis(),
+        selectableDates = selectableDates,
     )
     val timePickerState = rememberTimePickerState(
         initialHour = seed.hour,
@@ -117,9 +136,7 @@ fun StartMomentDialog(
     )
 
     // The date picker reports UTC midnight, so read it back in UTC before taking the date.
-    val pickedDate: LocalDate = datePickerState.selectedDateMillis
-        ?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
-        ?: seed.toLocalDate()
+    val pickedDate: LocalDate = datePickerState.selectedDateMillis?.let(::utcDate) ?: seed.toLocalDate()
 
     val resultMillis = Reminder.startMomentOf(
         date = pickedDate,
@@ -149,7 +166,8 @@ fun StartMomentDialog(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = stringResource(if (pickTime) R.string.start_dialog_title else R.string.start_dialog_date_title),
+                    text = title
+                        ?: stringResource(if (pickTime) R.string.start_dialog_title else R.string.start_dialog_date_title),
                     style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center,
                 )
@@ -184,6 +202,8 @@ fun StartMomentDialog(
                     when (current) {
                         Step.DATE -> DateStep(
                             zone = zone,
+                            earliestDate = earliestDate,
+                            immediateLabel = immediateLabel ?: stringResource(R.string.start_right_away),
                             onStartNow = if (allowImmediate) {
                                 { onConfirm(0L) }
                             } else {
@@ -314,6 +334,8 @@ private const val SIDE_BY_SIDE_BELOW_HEIGHT_DP = 720
 @Composable
 private fun DateStep(
     zone: ZoneId,
+    earliestDate: LocalDate?,
+    immediateLabel: String,
     onStartNow: (() -> Unit)?,
     onPickShortcut: (LocalDate) -> Unit,
     datePicker: @Composable () -> Unit,
@@ -333,16 +355,17 @@ private fun DateStep(
             if (onStartNow != null) {
                 SuggestionChip(
                     onClick = { view.tap(); onStartNow() },
-                    label = { Text(stringResource(R.string.start_right_away)) },
+                    label = { Text(immediateLabel) },
                 )
             }
-            DateShortcut(R.string.start_today, today, onPickShortcut)
-            DateShortcut(R.string.start_tomorrow, today.plusDays(1), onPickShortcut)
-            DateShortcut(
-                R.string.start_next_monday,
-                today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)),
-                onPickShortcut,
-            )
+            // A shortcut to a day the calendar would not let through is left out.
+            listOf(
+                R.string.start_today to today,
+                R.string.start_tomorrow to today.plusDays(1),
+                R.string.start_next_monday to today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)),
+            ).forEach { (labelRes, date) ->
+                if (earliestDate == null || !date.isBefore(earliestDate)) DateShortcut(labelRes, date, onPickShortcut)
+            }
         }
         datePicker()
     }
@@ -359,3 +382,6 @@ private fun DateShortcut(labelRes: Int, date: LocalDate, onPick: (LocalDate) -> 
 
 private fun LocalDate.toUtcMillis(): Long =
     atTime(LocalTime.MIDNIGHT).toInstant(ZoneOffset.UTC).toEpochMilli()
+
+/** The day a date picker value names: it counts in UTC midnights. */
+private fun utcDate(utcMillis: Long): LocalDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()

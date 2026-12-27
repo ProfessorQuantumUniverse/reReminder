@@ -31,6 +31,7 @@ class BackupTest {
         name = "Water",
         repeat = Repeat(RepeatUnit.DAYS, 1),
         startAtMillis = now + 3_600_000L,
+        endAtMillis = now + 30L * 24 * 3_600_000L,
         sortIndex = 0,
     )
     private val settings = BackupSettings(
@@ -54,6 +55,7 @@ class BackupTest {
         assertEquals(settings, contents.settings)
         assertEquals(listOf("Water", "Stretch"), contents.reminders.map { it.name })
         assertEquals(stretch.copy(nextTriggerAt = 0L, nextEventAt = 0L, snoozeUntil = 0L), contents.reminders[1])
+        assertEquals(water, contents.reminders[0])
     }
 
     @Test
@@ -130,6 +132,7 @@ class BackupTest {
             earlyAlerts = listOf(10, 10, -3, 0, 5, 20, 30),
             startAtMillis = -1L,
             anchorMillis = -1L,
+            endAtMillis = -1L,
             sound = SoundChoice(SoundMode.TONE, toneUri = null),
         )
 
@@ -142,6 +145,7 @@ class BackupTest {
         assertEquals(listOf(10, 5, 20), clean.earlyAlerts)
         assertEquals(0L, clean.startAtMillis)
         assertEquals(0L, clean.anchorMillis)
+        assertEquals(0L, clean.endAtMillis)
         assertEquals(SoundChoice(SoundMode.DEFAULT), clean.sound)
     }
 

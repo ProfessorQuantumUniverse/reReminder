@@ -198,6 +198,7 @@ object Backup {
             earlyAlerts = earlyAlerts,
             startAtMillis = reminder.startAtMillis.coerceAtLeast(0L),
             anchorMillis = reminder.anchorMillis.coerceAtLeast(0L),
+            endAtMillis = reminder.endAtMillis.coerceAtLeast(0L),
             sound = if (reminder.sound.mode == SoundMode.TONE && reminder.sound.toneUri.isNullOrBlank()) {
                 SoundChoice(SoundMode.DEFAULT)
             } else {

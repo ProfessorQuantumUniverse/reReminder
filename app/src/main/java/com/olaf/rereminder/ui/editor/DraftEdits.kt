@@ -50,6 +50,47 @@ internal fun Reminder.withRepeat(
     )
 }
 
+/**
+ * Ends the reminder at [millis], or never when it is 0. Any repeat ends at a moment, so a day with
+ * two times can end between them; an event at the end itself still goes off.
+ */
+internal fun Reminder.withEnd(millis: Long): Reminder = copy(endAtMillis = millis.coerceAtLeast(0L))
+
+/**
+ * Where the end picker opens when there is no end yet: a week after the start, or after now when
+ * the start is behind us or not pinned. A calendar repeat starts at its last time of day, so just
+ * picking a date keeps that whole day; an interval at the full hour.
+ */
+internal fun Reminder.suggestedEnd(
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): Long {
+    val weekLater = LocalDateTime.ofInstant(Instant.ofEpochMilli(maxOf(nowMillis, startAtMillis)), zone).plusWeeks(1)
+    val end = calendarTimes(zone).lastOrNull()
+        ?.let { weekLater.toLocalDate().atTime(Reminder.minuteToLocalTime(it)) }
+        ?: weekLater.withMinute(0).withSecond(0).withNano(0)
+    return end.atZone(zone).toInstant().toEpochMilli()
+}
+
+/** The first day an end can fall on: the start's, or today once the start is behind us. */
+internal fun Reminder.earliestEndDate(
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): LocalDate = dateOf(maxOf(nowMillis, startAtMillis), zone)
+
+/**
+ * Where the end picker opens: on the current end while that day can still be picked, otherwise —
+ * no end yet, or an ended reminder's end in the past — on [suggestedEnd].
+ */
+internal fun Reminder.endPickerSeed(
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): Long = if (hasEnd && !dateOf(endAtMillis, zone).isBefore(earliestEndDate(nowMillis, zone))) {
+    endAtMillis
+} else {
+    suggestedEnd(nowMillis, zone)
+}
+
 /** Moves a calendar reminder to start on [date], keeping the times of day it goes off at. */
 internal fun Reminder.withStartDate(date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Reminder {
     val times = calendarTimes(zone).ifEmpty { listOf(DEFAULT_NEW_TIME_MINUTE) }

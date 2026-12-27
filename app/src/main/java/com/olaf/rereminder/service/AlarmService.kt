@@ -20,7 +20,7 @@ import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.ReminderRepository
 import com.olaf.rereminder.data.SoundChoice
 import com.olaf.rereminder.data.SoundMode
-import com.olaf.rereminder.data.displayName
+import com.olaf.rereminder.data.alertTitle
 import com.olaf.rereminder.ui.alarm.AlarmActivity
 import com.olaf.rereminder.utils.AlertMode
 import com.olaf.rereminder.utils.AlertPlayer
@@ -125,7 +125,7 @@ class AlarmService : Service() {
         val preferences = PreferenceHelper(this)
         val alarm = RingingAlarm(
             reminderId = reminderId,
-            title = reminder?.displayName(this) ?: getString(R.string.reminder_default_name),
+            title = reminder?.alertTitle(this, eventAt) ?: getString(R.string.reminder_default_name),
             message = reminder?.let { MessageTemplate.render(this, it.message, it) }.orEmpty(),
             eventAt = eventAt,
             colorIndex = reminder?.colorIndex ?: 0,

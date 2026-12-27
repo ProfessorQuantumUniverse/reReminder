@@ -371,4 +371,23 @@
         <item quantity="one">%1$d was already here.</item>
         <item quantity="other">%1$d were already here.</item>
     </plurals>
+
+    <!-- An end to a reminder -->
+    <string name="editor_end">Ends</string>
+    <string name="end_never">Never</string>
+    <string name="end_none">No end</string>
+    <string name="end_dialog_title">Ends</string>
+    <plurals name="end_info_times">
+        <item quantity="one">Goes off %1$d time, the last on %2$s at %3$s.</item>
+        <item quantity="other">Goes off %1$d times, the last on %2$s at %3$s.</item>
+    </plurals>
+    <string name="end_info_once">Goes off once, on %1$s at %2$s.</string>
+    <string name="end_info_many">Goes off more than %1$d times.</string>
+    <string name="end_info_none">Nothing left to go off before this end.</string>
+    <string name="end_info_ended">This reminder has ended. Pick a later end to switch it back on.</string>
+    <string name="ended">Ended</string>
+    <string name="left_count">%1$d left</string>
+    <string name="left_last">Last one</string>
+    <string name="notification_last_title">%1$s (last time)</string>
+    <string name="saved_ended">Saved, but already ended</string>
 </resources>

@@ -5,6 +5,7 @@ import com.olaf.rereminder.data.Repeat
 import com.olaf.rereminder.data.RepeatUnit
 import com.olaf.rereminder.data.nextEventAfter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -122,5 +123,71 @@ class DraftEditsTest {
         )
 
         assertEquals(listOf(30), reminder.withTime(-1, 9 * 60, zone).earlyAlerts)
+    }
+
+    // --- An end ------------------------------------------------------------------------------
+
+    @Test
+    fun `a day with two times can end between them`() {
+        val reminder = Reminder(
+            id = 1,
+            repeat = daily.copy(timesOfDay = setOf(7 * 60, 19 * 60)),
+            startAtMillis = at(2026, 10, 5, 0, 0),
+        )
+
+        val ending = reminder.withEnd(at(2026, 10, 7, 12, 0))
+
+        assertEquals(at(2026, 10, 7, 12, 0), ending.endAtMillis)
+        assertEquals(at(2026, 10, 7, 7, 0), ending.nextEventAfter(at(2026, 10, 6, 20, 0), zone))
+        assertNull(ending.nextEventAfter(at(2026, 10, 7, 7, 0), zone))
+    }
+
+    @Test
+    fun `an end is kept as picked, and no end clears it`() {
+        val reminder = Reminder(id = 1, repeat = Repeat(RepeatUnit.TIME, 30), startAtMillis = at(2026, 10, 5, 9, 0))
+
+        val ending = reminder.withEnd(at(2026, 10, 7, 17, 45))
+
+        assertEquals(at(2026, 10, 7, 17, 45), ending.endAtMillis)
+        assertEquals(0L, ending.withEnd(0L).endAtMillis)
+        // Trying another repeat leaves the end alone.
+        assertEquals(at(2026, 10, 7, 17, 45), ending.withRepeat(daily, zone = zone).endAtMillis)
+    }
+
+    @Test
+    fun `the end picker suggests a week on, at the last time of day of a calendar repeat`() {
+        val now = at(2026, 10, 5, 13, 20)
+        val interval = Reminder(id = 1, repeat = Repeat(RepeatUnit.TIME, 30))
+        val later = Reminder(
+            id = 1,
+            repeat = daily.copy(timesOfDay = setOf(7 * 60, 19 * 60)),
+            startAtMillis = at(2026, 10, 20, 0, 0),
+        )
+
+        assertEquals(at(2026, 10, 12, 13, 0), interval.suggestedEnd(now, zone))
+        assertEquals(at(2026, 10, 27, 19, 0), later.suggestedEnd(now, zone))
+    }
+
+    @Test
+    fun `an end can't be picked before the start, nor before today`() {
+        val now = at(2026, 10, 5, 13, 20)
+        val started = Reminder(id = 1, repeat = daily, startAtMillis = at(2026, 9, 1, 0, 0))
+        val later = started.copy(startAtMillis = at(2026, 10, 20, 0, 0))
+
+        assertEquals(LocalDate.of(2026, 10, 5), started.earliestEndDate(now, zone))
+        assertEquals(LocalDate.of(2026, 10, 20), later.earliestEndDate(now, zone))
+        assertEquals(LocalDate.of(2026, 10, 5), Reminder(id = 1).earliestEndDate(now, zone))
+    }
+
+    @Test
+    fun `the end picker opens on the end, unless that day can't be picked any more`() {
+        val now = at(2026, 10, 5, 13, 20)
+        val reminder = Reminder(id = 1, repeat = Repeat(RepeatUnit.TIME, 30))
+        val ahead = reminder.copy(endAtMillis = at(2026, 10, 9, 17, 0))
+        val ended = reminder.copy(endAtMillis = at(2026, 10, 1, 17, 0))
+
+        assertEquals(at(2026, 10, 9, 17, 0), ahead.endPickerSeed(now, zone))
+        assertEquals(at(2026, 10, 12, 13, 0), ended.endPickerSeed(now, zone))
+        assertEquals(at(2026, 10, 12, 13, 0), reminder.endPickerSeed(now, zone))
     }
 }

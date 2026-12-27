@@ -3,8 +3,11 @@ package com.olaf.rereminder.ui.main
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.olaf.rereminder.data.EventsLeft
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.ReminderRepository
+import com.olaf.rereminder.data.canSwitchOn
+import com.olaf.rereminder.data.eventsLeftAfter
 import com.olaf.rereminder.data.isWithinWindowsAt
 import com.olaf.rereminder.service.ReminderScheduler
 import com.olaf.rereminder.utils.AlertMode
@@ -12,6 +15,7 @@ import com.olaf.rereminder.utils.NotificationHelper
 import com.olaf.rereminder.utils.PreferenceHelper
 import com.olaf.rereminder.utils.Reliability
 import com.olaf.rereminder.utils.ReliabilityStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** One row in the timer list, with its live countdown already resolved. */
@@ -29,8 +35,13 @@ data class ReminderRow(
     val isWithinSchedule: Boolean,
     /** True while the pinned start date is still ahead, so the loop has not begun. */
     val isPending: Boolean = false,
+    /** What is left before the reminder's end; null when it never ends. */
+    val left: EventsLeft? = null,
 ) {
     val id: Int get() = reminder.id
+
+    /** Nothing left before its end: the reminder is off, and stays off until the end moves. */
+    val isEnded: Boolean get() = left?.count == 0
 
     /** 0f right after firing, approaching 1f as the next reminder gets closer. */
     val progress: Float
@@ -97,8 +108,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * What each reminder with an end has left, by id. Counted off the main thread and only when
+     * the list changes — which it does every time an alert goes off — never on the ticker.
+     */
+    private val leftByReminder: Flow<Map<Int, EventsLeft>> = repository.reminders
+        .map { reminders ->
+            val now = System.currentTimeMillis()
+            reminders.mapNotNull { reminder -> reminder.left(now)?.let { reminder.id to it } }.toMap()
+        }
+        .flowOn(Dispatchers.Default)
+
     val uiState: StateFlow<MainUiState> =
-        combine(repository.reminders, masterEnabled, listPrefs, ticker) { reminders, master, list, _ ->
+        combine(repository.reminders, leftByReminder, masterEnabled, listPrefs, ticker) { reminders, left, master, list, _ ->
             val now = System.currentTimeMillis()
             val rows = reminders.map { reminder ->
                 ReminderRow(
@@ -109,6 +131,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     remainingMillis = ceilToSecond(reminder.nextTriggerAt - now),
                     isWithinSchedule = reminder.isWithinWindowsAt(now),
                     isPending = reminder.isPending(now),
+                    left = left[reminder.id],
                 )
             }
             MainUiState(
@@ -137,10 +160,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scheduler.sync(restartIds = repository.reminders.value.map { it.id }.toSet())
     }
 
-    fun setEnabled(id: Int, enabled: Boolean) {
+    /**
+     * Returns false, changing nothing, when the reminder has ended: it can't be switched on
+     * until its end is moved, and the caller sends the user there instead.
+     */
+    fun setEnabled(id: Int, enabled: Boolean): Boolean {
+        if (enabled && repository.get(id)?.canSwitchOn(System.currentTimeMillis()) == false) return false
         repository.update(id) { it.copy(enabled = enabled) }
         // Switching on starts a fresh countdown; only this timer, so the others keep running.
         if (enabled) scheduler.restart(id) else scheduler.sync()
+        return true
     }
 
     /** Sound → vibrate only → mute → sound. Returns the mode now in effect. */
@@ -228,6 +257,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         fun ceilToSecond(millis: Long): Long =
             if (millis <= 0L) 0L else (millis + 999L) / 1_000L * 1_000L
+
+        /**
+         * The events left before the reminder's end. A running one counts from the event it has
+         * armed, so the number only drops once that one has gone off. One that is off counts as
+         * if switched on now, which starts its countdown afresh: what it would have left then.
+         */
+        fun Reminder.left(now: Long): EventsLeft? = when {
+            !hasEnd -> null
+            enabled && nextEventAt > 0L -> eventsLeftAfter(nextEventAt - 1)
+            else -> copy(anchorMillis = now).eventsLeftAfter(now)
+        }
 
         /**
          * Hand-sorted by position, or by what fires next — running timers first, soonest on top,

@@ -28,6 +28,17 @@ enum class MessageVariable(val token: String, val labelRes: Int) {
 fun Reminder.displayName(context: Context): String =
     name.ifBlank { context.getString(R.string.reminder_default_name) }
 
+/**
+ * The title of an alert about the event at [eventAt]: the reminder's name, marked "(last time)"
+ * when that event is the last one before the reminder's end.
+ */
+fun Reminder.alertTitle(context: Context, eventAt: Long): String =
+    if (eventAt > 0L && isLastEvent(eventAt)) {
+        context.getString(R.string.notification_last_title, displayName(context))
+    } else {
+        displayName(context)
+    }
+
 object MessageTemplate {
 
     /**
