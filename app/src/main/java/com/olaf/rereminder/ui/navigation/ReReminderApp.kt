@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -61,8 +63,13 @@ fun ReReminderApp() {
                 exitTransition = { recedeOut() },
                 popEnterTransition = { recedeIn() },
                 popExitTransition = { recedeOut() },
-            ) {
+            ) { entry ->
+                val savedWhileAllOff by entry.savedStateHandle
+                    .getStateFlow(SAVED_WHILE_ALL_OFF, false)
+                    .collectAsStateWithLifecycle()
                 MainRoute(
+                    savedWhileAllOff = savedWhileAllOff,
+                    onSavedWhileAllOffShown = { entry.savedStateHandle[SAVED_WHILE_ALL_OFF] = false },
                     onEdit = { id -> navController.navigateFrom(Routes.LIST, Routes.editor(id)) },
                     onCreate = {
                         navController.navigateFrom(Routes.LIST, Routes.editor(NEW_REMINDER_ID))
@@ -83,7 +90,12 @@ fun ReReminderApp() {
                 popExitTransition = { sinkOut() },
             ) {
                 // The id reaches the editor's ViewModel through its SavedStateHandle.
-                ReminderEditorRoute(onClose = { navController.popFrom(Routes.EDITOR) })
+                ReminderEditorRoute(
+                    onClose = { navController.popFrom(Routes.EDITOR) },
+                    onSavedWhileAllOff = {
+                        navController.previousBackStackEntry?.savedStateHandle?.set(SAVED_WHILE_ALL_OFF, true)
+                    },
+                )
             }
 
             composable(
@@ -98,6 +110,9 @@ fun ReReminderApp() {
 }
 
 private const val NEW_REMINDER_ID = 0
+
+/** The editor's note to the list: a reminder was saved while "All reminders" is off. */
+private const val SAVED_WHILE_ALL_OFF = "saved_while_all_off"
 
 /**
  * Navigation guarded against double taps.

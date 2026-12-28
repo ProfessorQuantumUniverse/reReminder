@@ -11,6 +11,7 @@ import com.olaf.rereminder.service.ReminderScheduler
 import com.olaf.rereminder.ui.navigation.Routes
 import com.olaf.rereminder.ui.theme.ReminderAccents
 import com.olaf.rereminder.utils.NotificationHelper
+import com.olaf.rereminder.utils.PreferenceHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,18 +58,19 @@ class ReminderEditorViewModel(
      */
     private var finished = false
 
-    fun save() {
+    /** Returns true when this call saved the draft. */
+    fun save(): Boolean {
         // The editor carries times of day through an interval while the user tries units out;
         // an interval saved with them would only look different from one without.
         val draft = _draft.value.withoutStrayTimes()
             .let { it.copy(earlyAlerts = it.earlyAlerts.filter { offset -> offset < it.repeat.shortestGapMinutes }) }
-        if (finished || !draft.isSchedulable) return
+        if (finished || !draft.isSchedulable) return false
         finished = true
 
         if (isNew) {
             val created = repository.add(draft.copy(anchorMillis = 0L, nextTriggerAt = 0L, nextEventAt = 0L))
             scheduler.restart(created.id)
-            return
+            return true
         }
 
         val before = existing!!
@@ -89,7 +91,12 @@ class ReminderEditorViewModel(
             before.startAtMillis != draft.startAtMillis
         // A new rhythm starts counting now; renaming a reminder must not reset its countdown.
         if (timingChanged) scheduler.restart(draft.id) else scheduler.sync()
+        return true
     }
+
+    /** True when the reminder itself is on and only the "All reminders" switch keeps it quiet. */
+    fun isHeldByMasterSwitch(): Boolean =
+        (existing?.enabled ?: true) && !PreferenceHelper(getApplication()).isMasterEnabled()
 
     fun delete() {
         val id = _draft.value.id

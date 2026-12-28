@@ -3,6 +3,7 @@ package com.olaf.rereminder.ui.editor
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.Repeat
 import com.olaf.rereminder.data.RepeatUnit
+import com.olaf.rereminder.data.TimeWindow
 import com.olaf.rereminder.data.nextEventAfter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -122,5 +123,94 @@ class DraftEditsTest {
         )
 
         assertEquals(listOf(30), reminder.withTime(-1, 9 * 60, zone).earlyAlerts)
+    }
+
+    // --- Time windows set the start to their opening ---------------------------------------------
+
+    private val interval = Reminder(id = 1, repeat = Repeat(RepeatUnit.TIME, 30))
+    private val office = TimeWindow() // Mon–Fri, 9:00–17:00
+
+    // 2026-10-05 is a Monday.
+    @Test
+    fun `the first window makes the reminder go off at its opening`() {
+        val now = at(2026, 10, 5, 8, 47)
+        val reminder = interval.withWindows(listOf(office), nowMillis = now, zone = zone)
+
+        assertEquals(at(2026, 10, 5, 9), reminder.startAtMillis)
+        assertEquals(at(2026, 10, 5, 9), reminder.copy(anchorMillis = now).nextEventAfter(now, zone))
+        assertEquals(at(2026, 10, 6, 9), reminder.nextEventAfter(at(2026, 10, 5, 17), zone))
+    }
+
+    @Test
+    fun `inside an open window the start is when it opened`() {
+        val now = at(2026, 10, 5, 10, 5)
+        val reminder = interval.withWindows(listOf(office), nowMillis = now, zone = zone)
+
+        assertEquals(at(2026, 10, 5, 9), reminder.startAtMillis)
+        assertEquals(at(2026, 10, 5, 10, 30), reminder.nextEventAfter(now, zone))
+    }
+
+    @Test
+    fun `after closing time the start is the next opening`() {
+        val friday = at(2026, 10, 9, 17)
+        assertEquals(
+            at(2026, 10, 12, 9),
+            interval.withWindows(listOf(office), nowMillis = friday, zone = zone).startAtMillis,
+        )
+        val onlyMonday = office.copy(days = setOf(1))
+        assertEquals(
+            at(2026, 10, 12, 9),
+            interval.withWindows(listOf(onlyMonday), nowMillis = at(2026, 10, 5, 18), zone = zone).startAtMillis,
+        )
+    }
+
+    @Test
+    fun `an overnight window still open from yesterday counts as open`() {
+        val night = TimeWindow(days = Reminder.ALL_DAYS, startMinute = 22 * 60, endMinute = 6 * 60)
+        val reminder = interval.withWindows(listOf(night), nowMillis = at(2026, 10, 6, 3), zone = zone)
+
+        assertEquals(at(2026, 10, 5, 22), reminder.startAtMillis)
+    }
+
+    @Test
+    fun `the suggested start follows the window and goes with it`() {
+        val now = at(2026, 10, 5, 8)
+        val first = interval.withWindows(listOf(office), nowMillis = now, zone = zone)
+        val later = first.withWindows(
+            listOf(office.copy(startMinute = 10 * 60 + 15)), first.startAtMillis, now, zone,
+        )
+        assertEquals(at(2026, 10, 5, 10, 15), later.startAtMillis)
+
+        assertEquals(0L, later.withWindows(emptyList(), later.startAtMillis, now, zone).startAtMillis)
+    }
+
+    @Test
+    fun `a start the user picked is never moved`() {
+        val now = at(2026, 10, 5, 8)
+        val picked = interval.copy(startAtMillis = at(2026, 10, 5, 9))
+
+        val on = picked.withWindows(listOf(office), nowMillis = now, zone = zone)
+        val moved = on.withWindows(listOf(office.copy(startMinute = 600)), nowMillis = now, zone = zone)
+        val off = moved.withWindows(emptyList(), nowMillis = now, zone = zone)
+
+        assertEquals(List(3) { picked.startAtMillis }, listOf(on, moved, off).map { it.startAtMillis })
+    }
+
+    @Test
+    fun `right away stays right away when a window already exists`() {
+        val existing = interval.copy(windows = listOf(office))
+        val edited = existing.withWindows(
+            listOf(office.copy(startMinute = 600)), nowMillis = at(2026, 10, 5, 8), zone = zone,
+        )
+        assertEquals(0L, edited.startAtMillis)
+    }
+
+    @Test
+    fun `whole days and windows without a day suggest no start`() {
+        val now = at(2026, 10, 5, 8)
+        val allDay = TimeWindow(startMinute = 0, endMinute = Reminder.MINUTES_PER_DAY)
+        assertEquals(0L, interval.withWindows(listOf(allDay), nowMillis = now, zone = zone).startAtMillis)
+        val noDay = office.copy(days = emptySet())
+        assertEquals(0L, interval.withWindows(listOf(noDay), nowMillis = now, zone = zone).startAtMillis)
     }
 }

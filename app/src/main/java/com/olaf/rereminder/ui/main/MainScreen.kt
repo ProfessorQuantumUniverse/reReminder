@@ -148,6 +148,9 @@ fun MainRoute(
     onEdit: (Int) -> Unit,
     onCreate: () -> Unit,
     onSettings: () -> Unit,
+    /** True right after a reminder was saved that the "All reminders" switch keeps quiet. */
+    savedWhileAllOff: Boolean = false,
+    onSavedWhileAllOffShown: () -> Unit = {},
     viewModel: MainViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -159,6 +162,27 @@ fun MainRoute(
     val deletedMessage = stringResource(R.string.list_deleted)
     val undoLabel = stringResource(R.string.action_undo)
     val alertModeLabels = AlertMode.entries.associateWith { stringResource(alertModeMessage(it)) }
+
+    // A new reminder that never goes off looks broken, so say why and offer the way out.
+    val allOffMessage = stringResource(R.string.all_reminders_off_message)
+    val turnOnLabel = stringResource(R.string.action_turn_on)
+    LaunchedEffect(savedWhileAllOff) {
+        if (!savedWhileAllOff) return@LaunchedEffect
+        onSavedWhileAllOffShown()
+        // Not in this effect: taking the note back restarts it and would close the snackbar.
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = allOffMessage,
+                actionLabel = turnOnLabel,
+                duration = SnackbarDuration.Long,
+            )
+            // The switch may have been turned on by hand meanwhile; don't restart the countdowns.
+            if (result == SnackbarResult.ActionPerformed && !viewModel.uiState.value.masterEnabled) {
+                viewModel.setMasterEnabled(true)
+            }
+        }
+    }
 
     // Re-arms anything that drifted while another screen or another app was in front, and
     // re-checks the reliability story in case the user just changed it in system settings.
@@ -867,7 +891,9 @@ private fun statusText(row: ReminderRow, masterEnabled: Boolean): StatusLine {
     val context = LocalContext.current
     val reminder = row.reminder
     return when {
-        !masterEnabled || !reminder.enabled -> StatusLine(stringResource(R.string.paused))
+        !reminder.enabled -> StatusLine(stringResource(R.string.paused))
+        // Not this reminder's own doing, so name the switch that is.
+        !masterEnabled -> StatusLine(stringResource(R.string.all_reminders_off))
         row.isPending -> StatusLine(stringResource(R.string.not_started_yet))
         reminder.nextTriggerAt <= 0L -> StatusLine(
             stringResource(

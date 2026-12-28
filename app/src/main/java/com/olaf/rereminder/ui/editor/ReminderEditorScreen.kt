@@ -65,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -133,6 +134,8 @@ import java.time.ZoneId
 @Composable
 fun ReminderEditorRoute(
     onClose: () -> Unit,
+    /** Saved, but nothing will go off while the "All reminders" switch is off. */
+    onSavedWhileAllOff: () -> Unit,
     viewModel: ReminderEditorViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -194,7 +197,7 @@ fun ReminderEditorRoute(
             }
         },
         onSave = {
-            viewModel.save()
+            if (viewModel.save() && viewModel.isHeldByMasterSwitch()) onSavedWhileAllOff()
             onClose()
         },
         onDelete = {
@@ -237,6 +240,13 @@ fun ReminderEditorScreen(
     var editingTime by remember { mutableStateOf<Int?>(null) }
     /** The list of times, shown only once a reminder has more than one. */
     var showTimesDialog by remember { mutableStateOf(false) }
+    /** The start the time windows set by themselves, see [withWindows]; 0 when they set none. */
+    var suggestedStart by rememberSaveable { mutableLongStateOf(0L) }
+    val onWindows: (List<TimeWindow>) -> Unit = { windows ->
+        val next = draft.withWindows(windows, suggestedStart)
+        if (next.startAtMillis != draft.startAtMillis) suggestedStart = next.startAtMillis
+        onChange { it.copy(windows = next.windows, startAtMillis = next.startAtMillis) }
+    }
 
     val accent by animateColorAsState(
         targetValue = accentColor(draft.colorIndex),
@@ -356,7 +366,7 @@ fun ReminderEditorScreen(
                         SectionDivider()
                         ScheduleSection(
                             draft = draft,
-                            onChange = onChange,
+                            onWindows = onWindows,
                             onEditWindow = { editingWindow = it },
                         )
                     }
@@ -539,11 +549,9 @@ fun ReminderEditorScreen(
             accent = accent,
             onDismiss = { editingWindow = null },
             onConfirm = { window ->
-                onChange {
-                    val windows = it.windows.toMutableList()
-                    if (index in windows.indices) windows[index] = window else windows += window
-                    it.copy(windows = windows)
-                }
+                val windows = draft.windows.toMutableList()
+                if (index in windows.indices) windows[index] = window else windows += window
+                onWindows(windows)
                 editingWindow = null
             },
         )
@@ -796,7 +804,7 @@ private fun TimesOfDayDialog(
 @Composable
 private fun ScheduleSection(
     draft: Reminder,
-    onChange: ((Reminder) -> Reminder) -> Unit,
+    onWindows: (List<TimeWindow>) -> Unit,
     onEditWindow: (Int) -> Unit,
 ) {
     val view = LocalView.current
@@ -808,10 +816,8 @@ private fun ScheduleSection(
             subtitle = scheduleSummary(draft),
             checked = open,
             onCheckedChange = { on ->
-                onChange {
-                    // Switching on means "restrict it" — offer the common case straight away.
-                    it.copy(windows = if (on) listOf(TimeWindow()) else emptyList())
-                }
+                // Switching on means "restrict it" — offer the common case straight away.
+                onWindows(if (on) listOf(TimeWindow()) else emptyList())
             },
         )
 
@@ -829,7 +835,7 @@ private fun ScheduleSection(
                         onClick = { onEditWindow(index) },
                         onRemove = {
                             view.tap()
-                            onChange { it.copy(windows = it.windows.filterIndexed { i, _ -> i != index }) }
+                            onWindows(draft.windows.filterIndexed { i, _ -> i != index })
                         },
                     )
                 }

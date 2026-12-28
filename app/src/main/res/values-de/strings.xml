@@ -15,6 +15,9 @@
     <string name="reminder_default_name">Erinnerung</string>
     <string name="next_in">in %1$s</string>
     <string name="paused">Pausiert</string>
+    <string name="all_reminders_off">Alle aus</string>
+    <string name="all_reminders_off_message">„Alle Erinnerungen“ ist aus, es kommt keine Erinnerung.</string>
+    <string name="action_turn_on">Einschalten</string>
     <string name="not_started_yet">Noch nicht gestartet</string>
     <string name="starts_on">Startet %1$s · in %2$s</string>
 

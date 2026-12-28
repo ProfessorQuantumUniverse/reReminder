@@ -2,6 +2,7 @@ package com.olaf.rereminder.ui.editor
 
 import com.olaf.rereminder.data.Reminder
 import com.olaf.rereminder.data.Repeat
+import com.olaf.rereminder.data.TimeWindow
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -88,6 +89,50 @@ internal fun Reminder.withTimes(times: List<Int>, zone: ZoneId = ZoneId.systemDe
         // Two times an hour apart leave no room for an alert two hours ahead of each of them.
         earlyAlerts = earlyAlerts.filter { it < next.shortestGapMinutes },
     )
+}
+
+/**
+ * Sets the time windows. An interval counts from the moment the reminder is switched on, so with a
+ * window from 9:00 it would first go off at 9:17 or so. The first window therefore also sets the
+ * start to its opening, unless the user already picked a start.
+ *
+ * [suggestedStart] is the start an earlier call set in this way, 0 for none. As long as the draft
+ * still has exactly that start it follows the windows; any start the user picked is left alone.
+ */
+internal fun Reminder.withWindows(
+    windows: List<TimeWindow>,
+    suggestedStart: Long = 0L,
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): Reminder {
+    val startIsOurs = if (hasStartMoment) startAtMillis == suggestedStart else this.windows.isEmpty()
+    return copy(
+        windows = windows,
+        startAtMillis = if (startIsOurs) openingOf(windows, nowMillis, zone) ?: 0L else startAtMillis,
+    )
+}
+
+/**
+ * When the window that is open now opened, or else when the next one opens. Null when no window
+ * opens at a time of day: whole days have no opening worth lining up with.
+ */
+private fun openingOf(windows: List<TimeWindow>, nowMillis: Long, zone: ZoneId): Long? {
+    val today = dateOf(nowMillis, zone)
+    // From yesterday, whose overnight window may still be open, to the same weekday next week.
+    return (-1L..7L).flatMap { offset ->
+        val date = today.plusDays(offset)
+        windows
+            .filter { !it.isAllDay && date.dayOfWeek.value in it.days }
+            .mapNotNull { window ->
+                val closeDate = if (window.isOvernight) date.plusDays(1) else date
+                val close = if (window.endMinute >= Reminder.MINUTES_PER_DAY) {
+                    startOfDay(closeDate.plusDays(1), zone)
+                } else {
+                    Reminder.startMomentOf(closeDate, window.endMinute, zone)
+                }
+                Reminder.startMomentOf(date, window.startMinute, zone).takeIf { close > nowMillis }
+            }
+    }.minOrNull()
 }
 
 /** Times of day only mean something for a calendar repeat; an interval keeps none once saved. */
