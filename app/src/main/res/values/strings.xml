@@ -19,6 +19,9 @@
     <string name="reminder_default_name">Reminder</string>
     <string name="next_in">in %1$s</string>
     <string name="paused">Paused</string>
+    <string name="all_reminders_off">All off</string>
+    <string name="all_reminders_off_message">“All reminders” is switched off, so nothing will go off.</string>
+    <string name="action_turn_on">Turn on</string>
     <string name="not_started_yet">Not started</string>
     <string name="starts_on">Starts %1$s · in %2$s</string>
 

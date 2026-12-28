@@ -4,6 +4,17 @@ All notable changes to reReminder are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A new reminder could say "Paused" without a reason.** That happened while the "All reminders"
+  switch was off. The list now says "All off" instead, and saving a reminder then explains it
+  and offers to turn the switch on.
+- **Time windows started a few minutes late.** Adding a time window now sets the start to its
+  opening, so "every 30 minutes from 9:00" goes off at 9:00 and not at 9:17. A start you picked
+  yourself stays, and so do existing reminders.
+
 ## [4.3] — 2026-12-25
 
 Early alerts that can ring, clearer icons, and alarms you can always stop.
